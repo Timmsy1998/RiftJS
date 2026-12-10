@@ -16,4 +16,18 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: 22
-      - run: npm run check:coverage
+      - run: npm run check:coverage -- --format json --output endpoint-drift.json
+      - name: Summarize drift report
+        if: always()
+        run: |
+          node --input-type=module <<'JS'
+          import { readFile, appendFile } from 'node:fs/promises';
+          import { formatReport } from './scripts/check-endpoint-coverage.mjs';
+          try {
+            const report = JSON.parse(await readFile('endpoint-drift.json', 'utf8'));
+            await appendFile(process.env.GITHUB_STEP_SUMMARY, `## Riot reference drift\n\n\`\`\`text\n${formatReport(report)}\n\`\`\`\n`);
+          } catch (error) {
+            await appendFile(process.env.GITHUB_STEP_SUMMARY, `Riot drift report unavailable: ${error.message}\n`);
+            process.exitCode = 1;
+          }
+          JS

@@ -1,0 +1,2088 @@
+{
+  "checkedAt": "2026-12-10",
+  "source": "https://developer.riotgames.com/apis",
+  "families": {
+    "account-v1": {
+      "operations": [
+        {
+          "id": "account-v1.getActiveRegion",
+          "method": "GET",
+          "path": "/riot/account/v1/region/by-game/{game}/by-puuid/{puuid}",
+          "rso": false,
+          "response": "AccountRegionDTO",
+          "parameters": {
+            "path": {
+              "game": {
+                "type": "string",
+                "required": true,
+                "values": [
+                  "lol",
+                  "tft"
+                ]
+              },
+              "puuid": {
+                "type": "string",
+                "required": true
+              }
+            }
+          },
+          "models": {
+            "AccountRegionDTO": {
+              "game": "string",
+              "puuid": "string",
+              "region": "string"
+            }
+          }
+        },
+        {
+          "id": "account-v1.getActiveShard",
+          "method": "GET",
+          "path": "/riot/account/v1/active-shards/by-game/{game}/by-puuid/{puuid}",
+          "rso": false,
+          "response": "ActiveShardDto",
+          "parameters": {
+            "path": {
+              "game": {
+                "type": "string",
+                "required": true,
+                "values": [
+                  "2xko",
+                  "lor",
+                  "val"
+                ]
+              },
+              "puuid": {
+                "type": "string",
+                "required": true
+              }
+            }
+          },
+          "models": {}
+        },
+        {
+          "id": "account-v1.getByAccessToken",
+          "method": "GET",
+          "path": "/riot/account/v1/accounts/me",
+          "rso": true,
+          "response": "AccountDto",
+          "parameters": {},
+          "models": {
+            "AccountDto": {
+              "gameName": "string",
+              "puuid": "string",
+              "tagLine": "string"
+            }
+          }
+        },
+        {
+          "id": "account-v1.getByAccessTokenEsports",
+          "method": "GET",
+          "path": "/riot/account/v1/accounts/me",
+          "rso": true,
+          "response": "AccountDto",
+          "parameters": {},
+          "models": {}
+        },
+        {
+          "id": "account-v1.getByPuuid",
+          "method": "GET",
+          "path": "/riot/account/v1/accounts/by-puuid/{puuid}",
+          "rso": false,
+          "response": "AccountDto",
+          "parameters": {
+            "path": {
+              "puuid": {
+                "type": "string",
+                "required": true
+              }
+            }
+          },
+          "models": {
+            "AccountDto": {
+              "gameName": "string",
+              "puuid": "string",
+              "tagLine": "string"
+            }
+          }
+        },
+        {
+          "id": "account-v1.getByPuuidEsports",
+          "method": "GET",
+          "path": "/riot/account/v1/accounts/by-puuid/{puuid}",
+          "rso": false,
+          "response": "AccountDto",
+          "parameters": {
+            "path": {
+              "puuid": {
+                "type": "string",
+                "required": true
+              }
+            }
+          },
+          "models": {}
+        },
+        {
+          "id": "account-v1.getByRiotId",
+          "method": "GET",
+          "path": "/riot/account/v1/accounts/by-riot-id/{gameName}/{tagLine}",
+          "rso": false,
+          "response": "AccountDto",
+          "parameters": {
+            "path": {
+              "gameName": {
+                "type": "string",
+                "required": true
+              },
+              "tagLine": {
+                "type": "string",
+                "required": true
+              }
+            }
+          },
+          "models": {
+            "AccountDto": {
+              "gameName": "string",
+              "puuid": "string",
+              "tagLine": "string"
+            }
+          }
+        },
+        {
+          "id": "account-v1.getByRiotIdEsports",
+          "method": "GET",
+          "path": "/riot/account/v1/accounts/by-riot-id/{gameName}/{tagLine}",
+          "rso": false,
+          "response": "AccountDto",
+          "parameters": {
+            "path": {
+              "gameName": {
+                "type": "string",
+                "required": true
+              },
+              "tagLine": {
+                "type": "string",
+                "required": true
+              }
+            }
+          },
+          "models": {}
+        }
+      ]
+    },
+    "champion-mastery-v4": {
+      "operations": [
+        {
+          "id": "champion-mastery-v4.getAllChampionMasteriesByPUUID",
+          "method": "GET",
+          "path": "/lol/champion-mastery/v4/champion-masteries/by-puuid/{encryptedPUUID}",
+          "rso": false,
+          "response": "List[ChampionMasteryDto]",
+          "parameters": {
+            "path": {
+              "encryptedPUUID": {
+                "type": "string",
+                "required": true
+              }
+            }
+          },
+          "models": {
+            "ChampionMasteryDto": {
+              "championId": "long",
+              "championLevel": "int",
+              "championPoints": "int",
+              "championPointsSinceLastLevel": "long",
+              "championPointsUntilNextLevel": "long",
+              "championSeasonMilestone": "int",
+              "chestGranted": "boolean",
+              "lastPlayTime": "long",
+              "markRequiredForNextLevel": "int",
+              "milestoneGrades": "List[string]",
+              "nextSeasonMilestone": "NextSeasonMilestonesDto",
+              "puuid": "string",
+              "tokensEarned": "int"
+            },
+            "NextSeasonMilestonesDto": {
+              "bonus": "boolean",
+              "requireGradeCounts": "object",
+              "rewardConfig": "RewardConfigDto",
+              "rewardMarks": "int"
+            },
+            "RewardConfigDto": {
+              "maximumReward": "int",
+              "rewardType": "string",
+              "rewardValue": "string"
+            }
+          }
+        },
+        {
+          "id": "champion-mastery-v4.getChampionMasteryByPUUID",
+          "method": "GET",
+          "path": "/lol/champion-mastery/v4/champion-masteries/by-puuid/{encryptedPUUID}/by-champion/{championId}",
+          "rso": false,
+          "response": "ChampionMasteryDto",
+          "parameters": {
+            "path": {
+              "championId": {
+                "type": "integer",
+                "required": true
+              },
+              "encryptedPUUID": {
+                "type": "string",
+                "required": true
+              }
+            }
+          },
+          "models": {
+            "ChampionMasteryDto": {
+              "championId": "long",
+              "championLevel": "int",
+              "championPoints": "int",
+              "championPointsSinceLastLevel": "long",
+              "championPointsUntilNextLevel": "long",
+              "championSeasonMilestone": "int",
+              "chestGranted": "boolean",
+              "lastPlayTime": "long",
+              "markRequiredForNextLevel": "int",
+              "milestoneGrades": "List[string]",
+              "nextSeasonMilestone": "NextSeasonMilestonesDto",
+              "puuid": "string",
+              "tokensEarned": "int"
+            },
+            "NextSeasonMilestonesDto": {
+              "bonus": "boolean",
+              "requireGradeCounts": "object",
+              "rewardConfig": "RewardConfigDto",
+              "rewardMarks": "int"
+            },
+            "RewardConfigDto": {
+              "maximumReward": "int",
+              "rewardType": "string",
+              "rewardValue": "string"
+            }
+          }
+        },
+        {
+          "id": "champion-mastery-v4.getChampionMasteryScoreByPUUID",
+          "method": "GET",
+          "path": "/lol/champion-mastery/v4/scores/by-puuid/{encryptedPUUID}",
+          "rso": false,
+          "response": "int",
+          "parameters": {
+            "path": {
+              "encryptedPUUID": {
+                "type": "string",
+                "required": true
+              }
+            }
+          },
+          "models": {}
+        },
+        {
+          "id": "champion-mastery-v4.getTopChampionMasteriesByPUUID",
+          "method": "GET",
+          "path": "/lol/champion-mastery/v4/champion-masteries/by-puuid/{encryptedPUUID}/top",
+          "rso": false,
+          "response": "List[ChampionMasteryDto]",
+          "parameters": {
+            "path": {
+              "encryptedPUUID": {
+                "type": "string",
+                "required": true
+              }
+            },
+            "query": {
+              "count": {
+                "type": "int",
+                "required": false
+              }
+            }
+          },
+          "models": {
+            "ChampionMasteryDto": {
+              "championId": "long",
+              "championLevel": "int",
+              "championPoints": "int",
+              "championPointsSinceLastLevel": "long",
+              "championPointsUntilNextLevel": "long",
+              "championSeasonMilestone": "int",
+              "chestGranted": "boolean",
+              "lastPlayTime": "long",
+              "markRequiredForNextLevel": "int",
+              "milestoneGrades": "List[string]",
+              "nextSeasonMilestone": "NextSeasonMilestonesDto",
+              "puuid": "string",
+              "tokensEarned": "int"
+            },
+            "NextSeasonMilestonesDto": {
+              "bonus": "boolean",
+              "requireGradeCounts": "object",
+              "rewardConfig": "RewardConfigDto",
+              "rewardMarks": "int"
+            },
+            "RewardConfigDto": {
+              "maximumReward": "int",
+              "rewardType": "string",
+              "rewardValue": "string"
+            }
+          }
+        }
+      ]
+    },
+    "champion-v3": {
+      "operations": [
+        {
+          "id": "champion-v3.getChampionInfo",
+          "method": "GET",
+          "path": "/lol/platform/v3/champion-rotations",
+          "rso": false,
+          "response": "ChampionInfo",
+          "parameters": {},
+          "models": {
+            "ChampionInfo": {
+              "newplayer": "array",
+              "sr": "array"
+            }
+          }
+        }
+      ]
+    },
+    "clash-v1": {
+      "operations": [
+        {
+          "id": "clash-v1.getPlayersByPUUID",
+          "method": "GET",
+          "path": "/lol/clash/v1/players/by-puuid/{puuid}",
+          "rso": false,
+          "response": "List[PlayerDto]",
+          "parameters": {
+            "path": {
+              "puuid": {
+                "type": "string",
+                "required": true
+              }
+            }
+          },
+          "models": {
+            "PlayerDto": {
+              "position": "string",
+              "puuid": "string",
+              "role": "string",
+              "teamId": "string"
+            }
+          }
+        },
+        {
+          "id": "clash-v1.getTeamById",
+          "method": "GET",
+          "path": "/lol/clash/v1/teams/{teamId}",
+          "rso": false,
+          "response": "TeamDto",
+          "parameters": {
+            "path": {
+              "teamId": {
+                "type": "string",
+                "required": true
+              }
+            }
+          },
+          "models": {
+            "PlayerDto": {
+              "position": "string",
+              "puuid": "string",
+              "role": "string"
+            },
+            "TeamDto": {
+              "abbreviation": "string",
+              "captain": "string",
+              "iconId": "int",
+              "id": "string",
+              "name": "string",
+              "players": "List[PlayerDto]",
+              "tier": "int",
+              "tournamentId": "int"
+            }
+          }
+        },
+        {
+          "id": "clash-v1.getTournamentById",
+          "method": "GET",
+          "path": "/lol/clash/v1/tournaments/{tournamentId}",
+          "rso": false,
+          "response": "TournamentDto",
+          "parameters": {
+            "path": {
+              "tournamentId": {
+                "type": "int",
+                "required": true
+              }
+            }
+          },
+          "models": {
+            "TournamentDto": {
+              "id": "int",
+              "nameKey": "string",
+              "nameKeySecondary": "string",
+              "schedule": "List[TournamentPhaseDto]",
+              "themeId": "int"
+            },
+            "TournamentPhaseDto": {
+              "cancelled": "boolean",
+              "id": "int",
+              "registrationTime": "long",
+              "startTime": "long"
+            }
+          }
+        },
+        {
+          "id": "clash-v1.getTournamentByTeam",
+          "method": "GET",
+          "path": "/lol/clash/v1/tournaments/by-team/{teamId}",
+          "rso": false,
+          "response": "TournamentDto",
+          "parameters": {
+            "path": {
+              "teamId": {
+                "type": "string",
+                "required": true
+              }
+            }
+          },
+          "models": {
+            "TournamentDto": {
+              "id": "int",
+              "nameKey": "string",
+              "nameKeySecondary": "string",
+              "schedule": "List[TournamentPhaseDto]",
+              "themeId": "int"
+            },
+            "TournamentPhaseDto": {
+              "cancelled": "boolean",
+              "id": "int",
+              "registrationTime": "long",
+              "startTime": "long"
+            }
+          }
+        },
+        {
+          "id": "clash-v1.getTournaments",
+          "method": "GET",
+          "path": "/lol/clash/v1/tournaments",
+          "rso": false,
+          "response": "List[TournamentDto]",
+          "parameters": {},
+          "models": {
+            "TournamentDto": {
+              "id": "int",
+              "nameKey": "string",
+              "nameKeySecondary": "string",
+              "schedule": "List[TournamentPhaseDto]",
+              "themeId": "int"
+            },
+            "TournamentPhaseDto": {
+              "cancelled": "boolean",
+              "id": "int",
+              "registrationTime": "long",
+              "startTime": "long"
+            }
+          }
+        }
+      ]
+    },
+    "league-exp-v4": {
+      "operations": [
+        {
+          "id": "league-exp-v4.getLeagueEntries",
+          "method": "GET",
+          "path": "/lol/league-exp/v4/entries/{queue}/{tier}/{division}",
+          "rso": false,
+          "response": "Set[LeagueEntryDTO]",
+          "parameters": {
+            "path": {
+              "division": {
+                "type": "string",
+                "required": true,
+                "values": [
+                  "I",
+                  "II",
+                  "III",
+                  "IV"
+                ]
+              },
+              "queue": {
+                "type": "string",
+                "required": true,
+                "values": [
+                  "RANKED_FLEX_SR",
+                  "RANKED_FLEX_TT",
+                  "RANKED_SOLO_5x5",
+                  "RANKED_TFT"
+                ]
+              },
+              "tier": {
+                "type": "string",
+                "required": true,
+                "values": [
+                  "BRONZE",
+                  "CHALLENGER",
+                  "DIAMOND",
+                  "EMERALD",
+                  "GOLD",
+                  "GRANDMASTER",
+                  "IRON",
+                  "MASTER",
+                  "PLATINUM",
+                  "SILVER"
+                ]
+              }
+            },
+            "query": {
+              "page": {
+                "type": "int",
+                "required": false
+              }
+            }
+          },
+          "models": {
+            "LeagueEntryDTO": {
+              "freshBlood": "boolean",
+              "hotStreak": "boolean",
+              "inactive": "boolean",
+              "leagueId": "string",
+              "leaguePoints": "int",
+              "losses": "int",
+              "miniSeries": "MiniSeriesDTO",
+              "puuid": "string",
+              "queueType": "string",
+              "rank": "string",
+              "summonerId": "string",
+              "tier": "string",
+              "veteran": "boolean",
+              "wins": "int"
+            },
+            "MiniSeriesDTO": {
+              "losses": "int",
+              "progress": "string",
+              "target": "int",
+              "wins": "int"
+            }
+          }
+        }
+      ]
+    },
+    "league-v4": {
+      "operations": [
+        {
+          "id": "league-v4.getChallengerLeague",
+          "method": "GET",
+          "path": "/lol/league/v4/challengerleagues/by-queue/{queue}",
+          "rso": false,
+          "response": "LeagueListDTO",
+          "parameters": {
+            "path": {
+              "queue": {
+                "type": "string",
+                "required": true,
+                "values": [
+                  "RANKED_FLEX_SR",
+                  "RANKED_FLEX_TT",
+                  "RANKED_SOLO_5x5"
+                ]
+              }
+            }
+          },
+          "models": {
+            "LeagueItemDTO": {
+              "freshBlood": "boolean",
+              "hotStreak": "boolean",
+              "inactive": "boolean",
+              "leaguePoints": "int",
+              "losses": "int",
+              "miniSeries": "MiniSeriesDTO",
+              "puuid": "string",
+              "rank": "string",
+              "veteran": "boolean",
+              "wins": "int"
+            },
+            "LeagueListDTO": {
+              "entries": "List[LeagueItemDTO]",
+              "leagueId": "string",
+              "name": "string",
+              "queue": "string",
+              "tier": "string"
+            },
+            "MiniSeriesDTO": {
+              "losses": "int",
+              "progress": "string",
+              "target": "int",
+              "wins": "int"
+            }
+          }
+        },
+        {
+          "id": "league-v4.getGrandmasterLeague",
+          "method": "GET",
+          "path": "/lol/league/v4/grandmasterleagues/by-queue/{queue}",
+          "rso": false,
+          "response": "LeagueListDTO",
+          "parameters": {
+            "path": {
+              "queue": {
+                "type": "string",
+                "required": true,
+                "values": [
+                  "RANKED_FLEX_SR",
+                  "RANKED_FLEX_TT",
+                  "RANKED_SOLO_5x5"
+                ]
+              }
+            }
+          },
+          "models": {
+            "LeagueItemDTO": {
+              "freshBlood": "boolean",
+              "hotStreak": "boolean",
+              "inactive": "boolean",
+              "leaguePoints": "int",
+              "losses": "int",
+              "miniSeries": "MiniSeriesDTO",
+              "puuid": "string",
+              "rank": "string",
+              "veteran": "boolean",
+              "wins": "int"
+            },
+            "LeagueListDTO": {
+              "entries": "List[LeagueItemDTO]",
+              "leagueId": "string",
+              "name": "string",
+              "queue": "string",
+              "tier": "string"
+            },
+            "MiniSeriesDTO": {
+              "losses": "int",
+              "progress": "string",
+              "target": "int",
+              "wins": "int"
+            }
+          }
+        },
+        {
+          "id": "league-v4.getLeagueEntries",
+          "method": "GET",
+          "path": "/lol/league/v4/entries/{queue}/{tier}/{division}",
+          "rso": false,
+          "response": "Set[LeagueEntryDTO]",
+          "parameters": {
+            "path": {
+              "division": {
+                "type": "string",
+                "required": true,
+                "values": [
+                  "I",
+                  "II",
+                  "III",
+                  "IV"
+                ]
+              },
+              "queue": {
+                "type": "string",
+                "required": true,
+                "values": [
+                  "RANKED_FLEX_SR",
+                  "RANKED_FLEX_TT",
+                  "RANKED_SOLO_5x5"
+                ]
+              },
+              "tier": {
+                "type": "string",
+                "required": true,
+                "values": [
+                  "BRONZE",
+                  "DIAMOND",
+                  "EMERALD",
+                  "GOLD",
+                  "IRON",
+                  "PLATINUM",
+                  "SILVER"
+                ]
+              }
+            },
+            "query": {
+              "page": {
+                "type": "int",
+                "required": false
+              }
+            }
+          },
+          "models": {
+            "LeagueEntryDTO": {
+              "freshBlood": "boolean",
+              "hotStreak": "boolean",
+              "inactive": "boolean",
+              "leagueId": "string",
+              "leaguePoints": "int",
+              "losses": "int",
+              "miniSeries": "MiniSeriesDTO",
+              "puuid": "string",
+              "queueType": "string",
+              "rank": "string",
+              "tier": "string",
+              "veteran": "boolean",
+              "wins": "int"
+            },
+            "MiniSeriesDTO": {
+              "losses": "int",
+              "progress": "string",
+              "target": "int",
+              "wins": "int"
+            }
+          }
+        },
+        {
+          "id": "league-v4.getLeagueEntriesByPUUID",
+          "method": "GET",
+          "path": "/lol/league/v4/entries/by-puuid/{encryptedPUUID}",
+          "rso": false,
+          "response": "Set[LeagueEntryDTO]",
+          "parameters": {
+            "path": {
+              "encryptedPUUID": {
+                "type": "string",
+                "required": true
+              }
+            }
+          },
+          "models": {
+            "LeagueEntryDTO": {
+              "freshBlood": "boolean",
+              "hotStreak": "boolean",
+              "inactive": "boolean",
+              "leagueId": "string",
+              "leaguePoints": "int",
+              "losses": "int",
+              "miniSeries": "MiniSeriesDTO",
+              "puuid": "string",
+              "queueType": "string",
+              "rank": "string",
+              "tier": "string",
+              "veteran": "boolean",
+              "wins": "int"
+            },
+            "MiniSeriesDTO": {
+              "losses": "int",
+              "progress": "string",
+              "target": "int",
+              "wins": "int"
+            }
+          }
+        },
+        {
+          "id": "league-v4.getMasterLeague",
+          "method": "GET",
+          "path": "/lol/league/v4/masterleagues/by-queue/{queue}",
+          "rso": false,
+          "response": "LeagueListDTO",
+          "parameters": {
+            "path": {
+              "queue": {
+                "type": "string",
+                "required": true,
+                "values": [
+                  "RANKED_FLEX_SR",
+                  "RANKED_FLEX_TT",
+                  "RANKED_SOLO_5x5"
+                ]
+              }
+            }
+          },
+          "models": {
+            "LeagueItemDTO": {
+              "freshBlood": "boolean",
+              "hotStreak": "boolean",
+              "inactive": "boolean",
+              "leaguePoints": "int",
+              "losses": "int",
+              "miniSeries": "MiniSeriesDTO",
+              "puuid": "string",
+              "rank": "string",
+              "veteran": "boolean",
+              "wins": "int"
+            },
+            "LeagueListDTO": {
+              "entries": "List[LeagueItemDTO]",
+              "leagueId": "string",
+              "name": "string",
+              "queue": "string",
+              "tier": "string"
+            },
+            "MiniSeriesDTO": {
+              "losses": "int",
+              "progress": "string",
+              "target": "int",
+              "wins": "int"
+            }
+          }
+        }
+      ]
+    },
+    "lol-challenges-v1": {
+      "operations": [
+        {
+          "id": "lol-challenges-v1.getAllChallengeConfigs",
+          "method": "GET",
+          "path": "/lol/challenges/v1/challenges/config",
+          "rso": false,
+          "response": "List[ChallengeConfigInfoDto]",
+          "parameters": {},
+          "models": {
+            "ChallengeConfigInfoDto": {
+              "endTimestamp": "long",
+              "id": "long",
+              "leaderboard": "boolean",
+              "localizedNames": "Map[String, Map[String, string]]",
+              "startTimestamp": "long",
+              "state": "State",
+              "thresholds": "Map[String, double]",
+              "tracking": "Tracking"
+            },
+            "State": {},
+            "Tracking": {}
+          }
+        },
+        {
+          "id": "lol-challenges-v1.getAllChallengePercentiles",
+          "method": "GET",
+          "path": "/lol/challenges/v1/challenges/percentiles",
+          "rso": false,
+          "response": "Map[Long, Map[Integer, Map[Level, Double]]]",
+          "parameters": {},
+          "models": {}
+        },
+        {
+          "id": "lol-challenges-v1.getChallengeConfigs",
+          "method": "GET",
+          "path": "/lol/challenges/v1/challenges/{challengeId}/config",
+          "rso": false,
+          "response": "ChallengeConfigInfoDto",
+          "parameters": {
+            "path": {
+              "challengeId": {
+                "type": "long",
+                "required": true
+              }
+            }
+          },
+          "models": {
+            "ChallengeConfigInfoDto": {
+              "endTimestamp": "long",
+              "id": "long",
+              "leaderboard": "boolean",
+              "localizedNames": "Map[String, Map[String, string]]",
+              "startTimestamp": "long",
+              "state": "State",
+              "thresholds": "Map[String, double]",
+              "tracking": "Tracking"
+            },
+            "State": {},
+            "Tracking": {}
+          }
+        },
+        {
+          "id": "lol-challenges-v1.getChallengeLeaderboards",
+          "method": "GET",
+          "path": "/lol/challenges/v1/challenges/{challengeId}/leaderboards/by-level/{level}",
+          "rso": false,
+          "response": "List[ApexPlayerInfoDto]",
+          "parameters": {
+            "path": {
+              "challengeId": {
+                "type": "long",
+                "required": true
+              },
+              "level": {
+                "type": "string",
+                "required": true,
+                "values": [
+                  "BRONZE",
+                  "CHALLENGER",
+                  "DIAMOND",
+                  "GOLD",
+                  "GRANDMASTER",
+                  "HIGHEST",
+                  "HIGHEST_NOT_LEADERBOARD_ONLY",
+                  "IRON",
+                  "LOWEST",
+                  "MASTER",
+                  "NONE",
+                  "PLATINUM",
+                  "SILVER"
+                ]
+              }
+            },
+            "query": {
+              "limit": {
+                "type": "int",
+                "required": false
+              }
+            }
+          },
+          "models": {
+            "ApexPlayerInfoDto": {
+              "position": "int",
+              "puuid": "string",
+              "value": "double"
+            }
+          }
+        },
+        {
+          "id": "lol-challenges-v1.getChallengePercentiles",
+          "method": "GET",
+          "path": "/lol/challenges/v1/challenges/{challengeId}/percentiles",
+          "rso": false,
+          "response": "Map[Level, double]",
+          "parameters": {
+            "path": {
+              "challengeId": {
+                "type": "long",
+                "required": true
+              }
+            }
+          },
+          "models": {
+            "Level": {}
+          }
+        },
+        {
+          "id": "lol-challenges-v1.getPlayerData",
+          "method": "GET",
+          "path": "/lol/challenges/v1/player-data/{puuid}",
+          "rso": false,
+          "response": "PlayerInfoDto",
+          "parameters": {
+            "path": {
+              "puuid": {
+                "type": "string",
+                "required": true
+              }
+            }
+          },
+          "models": {
+            "ChallengeInfoDto": {
+              "achievedTime": "long",
+              "challengeId": "long",
+              "level": "string",
+              "percentile": "double",
+              "playersInLevel": "int",
+              "position": "int",
+              "value": "double"
+            },
+            "ChallengePointDto": {
+              "current": "long",
+              "level": "string",
+              "max": "long",
+              "precentile": "long"
+            },
+            "PlayerClientPreferencesDto": {
+              "bannerAccent": "string",
+              "challengeIds": "List[string]",
+              "crestBorder": "string",
+              "prestigeCrestBorderLevel": "int",
+              "title": "string"
+            },
+            "PlayerInfoDto": {
+              "categoryPoints": "Map[String, ChallengePointDto]",
+              "challenges": "List[ChallengeInfoDto]",
+              "preferences": "PlayerClientPreferencesDto",
+              "totalPoints": "ChallengePointDto"
+            }
+          }
+        }
+      ]
+    },
+    "lol-rso-match-v1": {
+      "operations": [
+        {
+          "id": "lol-rso-match-v1.getMatch",
+          "method": "GET",
+          "path": "/lol/rso-match/v1/matches/{matchId}",
+          "rso": true,
+          "response": "MatchDto",
+          "parameters": {
+            "path": {
+              "matchId": {
+                "type": "string",
+                "required": true
+              }
+            }
+          },
+          "models": {}
+        },
+        {
+          "id": "lol-rso-match-v1.getMatchIds",
+          "method": "GET",
+          "path": "/lol/rso-match/v1/matches/ids",
+          "rso": true,
+          "response": "List[string]",
+          "parameters": {
+            "query": {
+              "count": {
+                "type": "int",
+                "required": false
+              },
+              "endTime": {
+                "type": "long",
+                "required": false
+              },
+              "queue": {
+                "type": "int",
+                "required": false
+              },
+              "start": {
+                "type": "int",
+                "required": false
+              },
+              "startTime": {
+                "type": "long",
+                "required": false
+              },
+              "type": {
+                "type": "string",
+                "required": false,
+                "values": [
+                  "normal",
+                  "ranked",
+                  "tourney",
+                  "tutorial"
+                ]
+              }
+            }
+          },
+          "models": {}
+        },
+        {
+          "id": "lol-rso-match-v1.getTimeline",
+          "method": "GET",
+          "path": "/lol/rso-match/v1/matches/{matchId}/timeline",
+          "rso": true,
+          "response": "TimelineDto",
+          "parameters": {
+            "path": {
+              "matchId": {
+                "type": "String",
+                "required": true
+              }
+            }
+          },
+          "models": {}
+        }
+      ]
+    },
+    "lol-status-v4": {
+      "operations": [
+        {
+          "id": "lol-status-v4.getPlatformData",
+          "method": "GET",
+          "path": "/lol/status/v4/platform-data",
+          "rso": false,
+          "response": "PlatformDataDto",
+          "parameters": {},
+          "models": {
+            "ContentDto": {
+              "content": "string",
+              "locale": "string"
+            },
+            "PlatformDataDto": {
+              "id": "string",
+              "incidents": "List[StatusDto]",
+              "locales": "List[string]",
+              "maintenances": "List[StatusDto]",
+              "name": "string"
+            },
+            "StatusDto": {
+              "archive_at": "string",
+              "created_at": "string",
+              "id": "int",
+              "incident_severity": "string",
+              "maintenance_status": "string",
+              "platforms": "List[string]",
+              "titles": "List[ContentDto]",
+              "updated_at": "string",
+              "updates": "List[UpdateDto]"
+            },
+            "UpdateDto": {
+              "author": "string",
+              "created_at": "string",
+              "id": "int",
+              "publish": "boolean",
+              "publish_locations": "List[string]",
+              "translations": "List[ContentDto]",
+              "updated_at": "string"
+            }
+          }
+        }
+      ]
+    },
+    "match-v5": {
+      "operations": [
+        {
+          "id": "match-v5.getMatch",
+          "method": "GET",
+          "path": "/lol/match/v5/matches/{matchId}",
+          "rso": false,
+          "response": "MatchDto",
+          "parameters": {
+            "path": {
+              "matchId": {
+                "type": "String",
+                "required": true
+              }
+            }
+          },
+          "models": {
+            "BanDto": {
+              "championId": "int",
+              "pickTurn": "int"
+            },
+            "ChallengesDto": {
+              "12AssistStreakCount": "integer",
+              "abilityUses": "integer",
+              "acesBefore15Minutes": "integer",
+              "alliedJungleMonsterKills": "float",
+              "baronBuffGoldAdvantageOverThreshold": "integer",
+              "baronTakedowns": "integer",
+              "blastConeOppositeOpponentCount": "integer",
+              "bountyGold": "integer",
+              "buffsStolen": "integer",
+              "completeSupportQuestInTime": "integer",
+              "controlWardsPlaced": "integer",
+              "controlWardTimeCoverageInRiverOrEnemyHalf": "float",
+              "damagePerMinute": "float",
+              "damageTakenOnTeamPercentage": "float",
+              "dancedWithRiftHerald": "integer",
+              "deathsByEnemyChamps": "integer",
+              "dodgeSkillShotsSmallWindow": "integer",
+              "doubleAces": "integer",
+              "dragonTakedowns": "integer",
+              "earliestBaron": "integer",
+              "earliestDragonTakedown": "integer",
+              "earliestElderDragon": "integer",
+              "earlyLaningPhaseGoldExpAdvantage": "integer",
+              "effectiveHealAndShielding": "float",
+              "elderDragonKillsWithOpposingSoul": "integer",
+              "elderDragonMultikills": "integer",
+              "enemyChampionImmobilizations": "integer",
+              "enemyJungleMonsterKills": "float",
+              "epicMonsterKillsNearEnemyJungler": "integer",
+              "epicMonsterKillsWithin30SecondsOfSpawn": "integer",
+              "epicMonsterSteals": "integer",
+              "epicMonsterStolenWithoutSmite": "integer",
+              "fasterSupportQuestCompletion": "integer",
+              "fastestLegendary": "integer",
+              "firstTurretKilled": "integer",
+              "firstTurretKilledTime": "float",
+              "fistBumpParticipation": "integer",
+              "flawlessAces": "integer",
+              "fullTeamTakedown": "integer",
+              "gameLength": "float",
+              "getTakedownsInAllLanesEarlyJungleAsLaner": "integer",
+              "goldPerMinute": "float",
+              "hadAfkTeammate": "integer",
+              "hadOpenNexus": "integer",
+              "highestChampionDamage": "integer",
+              "highestCrowdControlScore": "integer",
+              "highestWardKills": "integer",
+              "immobilizeAndKillWithAlly": "integer",
+              "InfernalScalePickup": "integer",
+              "initialBuffCount": "integer",
+              "initialCrabCount": "integer",
+              "jungleCsBefore10Minutes": "float",
+              "junglerKillsEarlyJungle": "integer",
+              "junglerTakedownsNearDamagedEpicMonster": "integer",
+              "kda": "float",
+              "killAfterHiddenWithAlly": "integer",
+              "killedChampTookFullTeamDamageSurvived": "integer",
+              "killingSprees": "integer",
+              "killParticipation": "float",
+              "killsNearEnemyTurret": "integer",
+              "killsOnLanersEarlyJungleAsJungler": "integer",
+              "killsOnOtherLanesEarlyJungleAsLaner": "integer",
+              "killsOnRecentlyHealedByAramPack": "integer",
+              "killsUnderOwnTurret": "integer",
+              "killsWithHelpFromEpicMonster": "integer",
+              "knockEnemyIntoTeamAndKill": "integer",
+              "kTurretsDestroyedBeforePlatesFall": "integer",
+              "landSkillShotsEarlyGame": "integer",
+              "laneMinionsFirst10Minutes": "integer",
+              "laningPhaseGoldExpAdvantage": "integer",
+              "legendaryCount": "integer",
+              "legendaryItemUsed": "List[int]",
+              "lostAnInhibitor": "integer",
+              "maxCsAdvantageOnLaneOpponent": "float",
+              "maxKillDeficit": "integer",
+              "maxLevelLeadLaneOpponent": "integer",
+              "mejaisFullStackInTime": "integer",
+              "moreEnemyJungleThanOpponent": "float",
+              "mostWardsDestroyedOneSweeper": "integer",
+              "multiKillOneSpell": "integer",
+              "multikills": "integer",
+              "multikillsAfterAggressiveFlash": "integer",
+              "multiTurretRiftHeraldCount": "integer",
+              "mythicItemUsed": "integer",
+              "outerTurretExecutesBefore10Minutes": "integer",
+              "outnumberedKills": "integer",
+              "outnumberedNexusKill": "integer",
+              "perfectDragonSoulsTaken": "integer",
+              "perfectGame": "integer",
+              "pickKillWithAlly": "integer",
+              "playedChampSelectPosition": "integer",
+              "poroExplosions": "integer",
+              "quickCleanse": "integer",
+              "quickFirstTurret": "integer",
+              "quickSoloKills": "integer",
+              "riftHeraldTakedowns": "integer",
+              "saveAllyFromDeath": "integer",
+              "scuttleCrabKills": "integer",
+              "shortestTimeToAceFromFirstTakedown": "float",
+              "skillshotsDodged": "integer",
+              "skillshotsHit": "integer",
+              "snowballsHit": "integer",
+              "soloBaronKills": "integer",
+              "soloKills": "integer",
+              "soloTurretsLategame": "integer",
+              "stealthWardsPlaced": "integer",
+              "survivedSingleDigitHpCount": "integer",
+              "survivedThreeImmobilizesInFight": "integer",
+              "SWARM_DefeatAatrox": "integer",
+              "SWARM_DefeatBriar": "integer",
+              "SWARM_DefeatMiniBosses": "integer",
+              "SWARM_EvolveWeapon": "integer",
+              "SWARM_Have3Passives": "integer",
+              "SWARM_KillEnemy": "integer",
+              "SWARM_PickupGold": "float",
+              "SWARM_ReachLevel50": "integer",
+              "SWARM_Survive15Min": "integer",
+              "SWARM_WinWith5EvolvedWeapons": "integer",
+              "takedownOnFirstTurret": "integer",
+              "takedowns": "integer",
+              "takedownsAfterGainingLevelAdvantage": "integer",
+              "takedownsBeforeJungleMinionSpawn": "integer",
+              "takedownsFirst25Minutes": "integer",
+              "takedownsFirstXMinutes": "integer",
+              "takedownsInAlcove": "integer",
+              "takedownsInEnemyFountain": "integer",
+              "teamBaronKills": "integer",
+              "teamDamagePercentage": "float",
+              "teamElderDragonKills": "integer",
+              "teamRiftHeraldKills": "integer",
+              "teleportTakedowns": "integer",
+              "thirdInhibitorDestroyedTime": "integer",
+              "threeWardsOneSweeperCount": "integer",
+              "tookLargeDamageSurvived": "integer",
+              "turretPlatesTaken": "integer",
+              "turretsTakenWithRiftHerald": "integer",
+              "turretTakedowns": "integer",
+              "twentyMinionsIn3SecondsCount": "integer",
+              "twoWardsOneSweeperCount": "integer",
+              "unseenRecalls": "integer",
+              "visionScoreAdvantageLaneOpponent": "float",
+              "visionScorePerMinute": "float",
+              "voidMonsterKill": "integer",
+              "wardsGuarded": "integer",
+              "wardTakedowns": "integer",
+              "wardTakedownsBefore20M": "integer"
+            },
+            "InfoDto": {
+              "endOfGameResult": "string",
+              "gameCreation": "long",
+              "gameDuration": "long",
+              "gameEndTimestamp": "long",
+              "gameId": "long",
+              "gameMode": "string",
+              "gameName": "string",
+              "gameStartTimestamp": "long",
+              "gameType": "string",
+              "gameVersion": "string",
+              "mapId": "int",
+              "participants": "List[ParticipantDto]",
+              "platformId": "string",
+              "queueId": "int",
+              "teams": "List[TeamDto]",
+              "tournamentCode": "string"
+            },
+            "MatchDto": {
+              "info": "InfoDto",
+              "metadata": "MetadataDto"
+            },
+            "MetadataDto": {
+              "dataVersion": "string",
+              "matchId": "string",
+              "participants": "List[string]"
+            },
+            "MissionsDto": {
+              "playerScore0": "int",
+              "playerScore1": "int",
+              "playerScore10": "int",
+              "playerScore11": "int",
+              "playerScore2": "int",
+              "playerScore3": "int",
+              "playerScore4": "int",
+              "playerScore5": "int",
+              "playerScore6": "int",
+              "playerScore7": "int",
+              "playerScore8": "int",
+              "playerScore9": "int"
+            },
+            "ObjectiveDto": {
+              "first": "boolean",
+              "kills": "int"
+            },
+            "ObjectivesDto": {
+              "baron": "ObjectiveDto",
+              "champion": "ObjectiveDto",
+              "dragon": "ObjectiveDto",
+              "horde": "ObjectiveDto",
+              "inhibitor": "ObjectiveDto",
+              "riftHerald": "ObjectiveDto",
+              "tower": "ObjectiveDto"
+            },
+            "ParticipantDto": {
+              "allInPings": "int",
+              "assistMePings": "int",
+              "assists": "int",
+              "baronKills": "int",
+              "bountyLevel": "int",
+              "challenges": "ChallengesDto",
+              "champExperience": "int",
+              "championId": "int",
+              "championName": "string",
+              "championTransform": "int",
+              "champLevel": "int",
+              "commandPings": "int",
+              "consumablesPurchased": "int",
+              "damageDealtToBuildings": "int",
+              "damageDealtToObjectives": "int",
+              "damageDealtToTurrets": "int",
+              "damageSelfMitigated": "int",
+              "deaths": "int",
+              "detectorWardsPlaced": "int",
+              "doubleKills": "int",
+              "dragonKills": "int",
+              "eligibleForProgression": "boolean",
+              "enemyMissingPings": "int",
+              "enemyVisionPings": "int",
+              "firstBloodAssist": "boolean",
+              "firstBloodKill": "boolean",
+              "firstTowerAssist": "boolean",
+              "firstTowerKill": "boolean",
+              "gameEndedInEarlySurrender": "boolean",
+              "gameEndedInSurrender": "boolean",
+              "getBackPings": "int",
+              "goldEarned": "int",
+              "goldSpent": "int",
+              "holdPings": "int",
+              "individualPosition": "string",
+              "inhibitorKills": "int",
+              "inhibitorsLost": "int",
+              "inhibitorTakedowns": "int",
+              "item0": "int",
+              "item1": "int",
+              "item2": "int",
+              "item3": "int",
+              "item4": "int",
+              "item5": "int",
+              "item6": "int",
+              "itemsPurchased": "int",
+              "killingSprees": "int",
+              "kills": "int",
+              "lane": "string",
+              "largestCriticalStrike": "int",
+              "largestKillingSpree": "int",
+              "largestMultiKill": "int",
+              "longestTimeSpentLiving": "int",
+              "magicDamageDealt": "int",
+              "magicDamageDealtToChampions": "int",
+              "magicDamageTaken": "int",
+              "missions": "MissionsDto",
+              "needVisionPings": "int",
+              "neutralMinionsKilled": "int",
+              "nexusKills": "int",
+              "nexusLost": "int",
+              "nexusTakedowns": "int",
+              "objectivesStolen": "int",
+              "objectivesStolenAssists": "int",
+              "onMyWayPings": "int",
+              "participantId": "int",
+              "pentaKills": "int",
+              "perks": "PerksDto",
+              "physicalDamageDealt": "int",
+              "physicalDamageDealtToChampions": "int",
+              "physicalDamageTaken": "int",
+              "placement": "int",
+              "playerAugment1": "int",
+              "playerAugment2": "int",
+              "playerAugment3": "int",
+              "playerAugment4": "int",
+              "playerScore0": "int",
+              "playerScore1": "int",
+              "playerScore10": "int",
+              "playerScore11": "int",
+              "playerScore2": "int",
+              "playerScore3": "int",
+              "playerScore4": "int",
+              "playerScore5": "int",
+              "playerScore6": "int",
+              "playerScore7": "int",
+              "playerScore8": "int",
+              "playerScore9": "int",
+              "playerSubteamId": "int",
+              "profileIcon": "int",
+              "pushPings": "int",
+              "puuid": "string",
+              "quadraKills": "int",
+              "riotIdGameName": "string",
+              "riotIdTagline": "string",
+              "role": "string",
+              "sightWardsBoughtInGame": "int",
+              "spell1Casts": "int",
+              "spell2Casts": "int",
+              "spell3Casts": "int",
+              "spell4Casts": "int",
+              "subteamPlacement": "int",
+              "summoner1Casts": "int",
+              "summoner1Id": "int",
+              "summoner2Casts": "int",
+              "summoner2Id": "int",
+              "summonerId": "string",
+              "summonerLevel": "int",
+              "summonerName": "string",
+              "teamEarlySurrendered": "boolean",
+              "teamId": "int",
+              "teamPosition": "string",
+              "timeCCingOthers": "int",
+              "timePlayed": "int",
+              "totalAllyJungleMinionsKilled": "int",
+              "totalDamageDealt": "int",
+              "totalDamageDealtToChampions": "int",
+              "totalDamageShieldedOnTeammates": "int",
+              "totalDamageTaken": "int",
+              "totalEnemyJungleMinionsKilled": "int",
+              "totalHeal": "int",
+              "totalHealsOnTeammates": "int",
+              "totalMinionsKilled": "int",
+              "totalTimeCCDealt": "int",
+              "totalTimeSpentDead": "int",
+              "totalUnitsHealed": "int",
+              "tripleKills": "int",
+              "trueDamageDealt": "int",
+              "trueDamageDealtToChampions": "int",
+              "trueDamageTaken": "int",
+              "turretKills": "int",
+              "turretsLost": "int",
+              "turretTakedowns": "int",
+              "unrealKills": "int",
+              "visionClearedPings": "int",
+              "visionScore": "int",
+              "visionWardsBoughtInGame": "int",
+              "wardsKilled": "int",
+              "wardsPlaced": "int",
+              "win": "boolean"
+            },
+            "PerksDto": {
+              "statPerks": "PerkStatsDto",
+              "styles": "List[PerkStyleDto]"
+            },
+            "PerkStatsDto": {
+              "defense": "int",
+              "flex": "int",
+              "offense": "int"
+            },
+            "PerkStyleDto": {
+              "description": "string",
+              "selections": "List[PerkStyleSelectionDto]",
+              "style": "int"
+            },
+            "PerkStyleSelectionDto": {
+              "perk": "int",
+              "var1": "int",
+              "var2": "int",
+              "var3": "int"
+            },
+            "TeamDto": {
+              "bans": "List[BanDto]",
+              "objectives": "ObjectivesDto",
+              "teamId": "int",
+              "win": "boolean"
+            }
+          }
+        },
+        {
+          "id": "match-v5.getMatchIdsByPUUID",
+          "method": "GET",
+          "path": "/lol/match/v5/matches/by-puuid/{puuid}/ids",
+          "rso": false,
+          "response": "List[string]",
+          "parameters": {
+            "path": {
+              "puuid": {
+                "type": "String",
+                "required": true
+              }
+            },
+            "query": {
+              "count": {
+                "type": "int",
+                "required": false
+              },
+              "endTime": {
+                "type": "long",
+                "required": false
+              },
+              "queue": {
+                "type": "int",
+                "required": false
+              },
+              "start": {
+                "type": "int",
+                "required": false
+              },
+              "startTime": {
+                "type": "long",
+                "required": false
+              },
+              "type": {
+                "type": "string",
+                "required": false,
+                "values": [
+                  "normal",
+                  "ranked",
+                  "tourney",
+                  "tutorial"
+                ]
+              }
+            }
+          },
+          "models": {}
+        },
+        {
+          "id": "match-v5.getReplayByAccessToken",
+          "method": "GET",
+          "path": "/lol/match/v5/matches/replays",
+          "rso": true,
+          "response": "ReplayDTO",
+          "parameters": {},
+          "models": {
+            "ReplayDTO": {
+              "matchFileURLs": "List[string]",
+              "total": "int"
+            }
+          }
+        },
+        {
+          "id": "match-v5.getTimeline",
+          "method": "GET",
+          "path": "/lol/match/v5/matches/{matchId}/timeline",
+          "rso": false,
+          "response": "TimelineDto",
+          "parameters": {
+            "path": {
+              "matchId": {
+                "type": "String",
+                "required": true
+              }
+            }
+          },
+          "models": {
+            "ChampionStatsDto": {
+              "abilityHaste": "int",
+              "abilityPower": "int",
+              "armor": "int",
+              "armorPen": "int",
+              "armorPenPercent": "int",
+              "attackDamage": "int",
+              "attackSpeed": "int",
+              "bonusArmorPenPercent": "int",
+              "bonusMagicPenPercent": "int",
+              "ccReduction": "int",
+              "cooldownReduction": "int",
+              "health": "int",
+              "healthMax": "int",
+              "healthRegen": "int",
+              "lifesteal": "int",
+              "magicPen": "int",
+              "magicPenPercent": "int",
+              "magicResist": "int",
+              "movementSpeed": "int",
+              "omnivamp": "int",
+              "physicalVamp": "int",
+              "power": "int",
+              "powerMax": "int",
+              "powerRegen": "int",
+              "spellVamp": "int"
+            },
+            "DamageStatsDto": {
+              "magicDamageDone": "int",
+              "magicDamageDoneToChampions": "int",
+              "magicDamageTaken": "int",
+              "physicalDamageDone": "int",
+              "physicalDamageDoneToChampions": "int",
+              "physicalDamageTaken": "int",
+              "totalDamageDone": "int",
+              "totalDamageDoneToChampions": "int",
+              "totalDamageTaken": "int",
+              "trueDamageDone": "int",
+              "trueDamageDoneToChampions": "int",
+              "trueDamageTaken": "int"
+            },
+            "EventsTimeLineDto": {
+              "realTimestamp": "long",
+              "timestamp": "long",
+              "type": "string"
+            },
+            "FramesTimeLineDto": {
+              "events": "List[EventsTimeLineDto]",
+              "participantFrames": "ParticipantFramesDto",
+              "timestamp": "int"
+            },
+            "InfoTimeLineDto": {
+              "endOfGameResult": "string",
+              "frameInterval": "long",
+              "frames": "List[FramesTimeLineDto]",
+              "gameId": "long",
+              "participants": "List[ParticipantTimeLineDto]"
+            },
+            "MetadataTimeLineDto": {
+              "dataVersion": "string",
+              "matchId": "string",
+              "participants": "List[string]"
+            },
+            "ParticipantFrameDto": {
+              "championStats": "ChampionStatsDto",
+              "currentGold": "int",
+              "damageStats": "DamageStatsDto",
+              "goldPerSecond": "int",
+              "jungleMinionsKilled": "int",
+              "level": "int",
+              "minionsKilled": "int",
+              "participantId": "int",
+              "position": "PositionDto",
+              "timeEnemySpentControlled": "int",
+              "totalGold": "int",
+              "xp": "int"
+            },
+            "ParticipantFramesDto": {
+              "1-9": "ParticipantFrameDto"
+            },
+            "ParticipantTimeLineDto": {
+              "participantId": "int",
+              "puuid": "string"
+            },
+            "PositionDto": {
+              "x": "int",
+              "y": "int"
+            },
+            "TimelineDto": {
+              "info": "InfoTimeLineDto",
+              "metadata": "MetadataTimeLineDto"
+            }
+          }
+        }
+      ]
+    },
+    "spectator-v5": {
+      "operations": [
+        {
+          "id": "spectator-v5.getCurrentGameInfoByPuuid",
+          "method": "GET",
+          "path": "/lol/spectator/v5/active-games/by-summoner/{encryptedPUUID}",
+          "rso": false,
+          "response": "CurrentGameInfo",
+          "parameters": {
+            "path": {
+              "encryptedPUUID": {
+                "type": "string",
+                "required": true
+              }
+            }
+          },
+          "models": {
+            "BannedChampion": {
+              "championId": "long",
+              "pickTurn": "int",
+              "teamId": "long"
+            },
+            "CurrentGameInfo": {
+              "bannedChampions": "List[BannedChampion]",
+              "gameId": "long",
+              "gameLength": "long",
+              "gameMode": "string",
+              "gameQueueConfigId": "long",
+              "gameStartTime": "long",
+              "gameType": "string",
+              "mapId": "long",
+              "observers": "Observer",
+              "participants": "List[CurrentGameParticipant]",
+              "platformId": "string"
+            },
+            "CurrentGameParticipant": {
+              "bot": "boolean",
+              "championId": "long",
+              "gameCustomizationObjects": "List[GameCustomizationObject]",
+              "perks": "Perks",
+              "profileIconId": "long",
+              "puuid": "string",
+              "spell1Id": "long",
+              "spell2Id": "long",
+              "teamId": "long"
+            },
+            "GameCustomizationObject": {
+              "category": "string",
+              "content": "string"
+            },
+            "Observer": {
+              "encryptionKey": "string"
+            },
+            "Perks": {
+              "perkIds": "List[long]",
+              "perkStyle": "long",
+              "perkSubStyle": "long"
+            }
+          }
+        }
+      ]
+    },
+    "summoner-v4": {
+      "operations": [
+        {
+          "id": "summoner-v4.getByAccessToken",
+          "method": "GET",
+          "path": "/lol/summoner/v4/summoners/me",
+          "rso": true,
+          "response": "SummonerDTO",
+          "parameters": {},
+          "models": {
+            "SummonerDTO": {
+              "profileIconId": "int",
+              "puuid": "string",
+              "revisionDate": "long",
+              "summonerLevel": "long"
+            }
+          }
+        },
+        {
+          "id": "summoner-v4.getByPUUID",
+          "method": "GET",
+          "path": "/lol/summoner/v4/summoners/by-puuid/{encryptedPUUID}",
+          "rso": false,
+          "response": "SummonerDTO",
+          "parameters": {
+            "path": {
+              "encryptedPUUID": {
+                "type": "string",
+                "required": true
+              }
+            }
+          },
+          "models": {
+            "SummonerDTO": {
+              "profileIconId": "int",
+              "puuid": "string",
+              "revisionDate": "long",
+              "summonerLevel": "long"
+            }
+          }
+        }
+      ]
+    },
+    "tournament-stub-v5": {
+      "operations": [
+        {
+          "id": "tournament-stub-v5.createTournamentCode",
+          "method": "POST",
+          "path": "/lol/tournament-stub/v5/codes",
+          "rso": false,
+          "response": "List[string]",
+          "parameters": {
+            "body": {
+              "TournamentCodeParametersV5": {
+                "type": "TournamentCodeParametersV5 { \"allowedParticipants\": {}, \"enoughPlayers\": true, \"mapType\": \"\", \"metadata\": \"\", \"pickType\": \"\", \"spectatorType\": \"\", \"teamSize\": 0 }",
+                "required": true
+              }
+            },
+            "query": {
+              "count": {
+                "type": "int",
+                "required": false
+              },
+              "tournamentId": {
+                "type": "long",
+                "required": true
+              }
+            }
+          },
+          "models": {}
+        },
+        {
+          "id": "tournament-stub-v5.getLobbyEventsByCode",
+          "method": "GET",
+          "path": "/lol/tournament-stub/v5/lobby-events/by-code/{tournamentCode}",
+          "rso": false,
+          "response": "LobbyEventV5DTOWrapper",
+          "parameters": {
+            "path": {
+              "tournamentCode": {
+                "type": "string",
+                "required": true
+              }
+            }
+          },
+          "models": {
+            "LobbyEventV5DTO": {
+              "eventType": "string",
+              "puuid": "string",
+              "timestamp": "string"
+            },
+            "LobbyEventV5DTOWrapper": {
+              "eventList": "List[LobbyEventV5DTO]"
+            }
+          }
+        },
+        {
+          "id": "tournament-stub-v5.getTournamentCode",
+          "method": "GET",
+          "path": "/lol/tournament-stub/v5/codes/{tournamentCode}",
+          "rso": false,
+          "response": "TournamentCodeV5DTO",
+          "parameters": {
+            "path": {
+              "tournamentCode": {
+                "type": "string",
+                "required": true
+              }
+            }
+          },
+          "models": {
+            "TournamentCodeV5DTO": {
+              "code": "string",
+              "id": "int",
+              "lobbyName": "string",
+              "map": "string",
+              "metaData": "string",
+              "participants": "Set[string]",
+              "password": "string",
+              "pickType": "string",
+              "providerId": "int",
+              "region": "string",
+              "teamSize": "int",
+              "tournamentId": "int"
+            }
+          }
+        },
+        {
+          "id": "tournament-stub-v5.registerProviderData",
+          "method": "POST",
+          "path": "/lol/tournament-stub/v5/providers",
+          "rso": false,
+          "response": "int",
+          "parameters": {
+            "body": {
+              "ProviderRegistrationParametersV5": {
+                "type": "ProviderRegistrationParametersV5 { \"region\": \"\", \"url\": \"\" }",
+                "required": true
+              }
+            }
+          },
+          "models": {}
+        },
+        {
+          "id": "tournament-stub-v5.registerTournament",
+          "method": "POST",
+          "path": "/lol/tournament-stub/v5/tournaments",
+          "rso": false,
+          "response": "int",
+          "parameters": {
+            "body": {
+              "TournamentRegistrationParametersV5": {
+                "type": "TournamentRegistrationParametersV5 { \"name\": \"\", \"providerId\": 0 }",
+                "required": true
+              }
+            }
+          },
+          "models": {}
+        }
+      ]
+    },
+    "tournament-v5": {
+      "operations": [
+        {
+          "id": "tournament-v5.createTournamentCode",
+          "method": "POST",
+          "path": "/lol/tournament/v5/codes",
+          "rso": false,
+          "response": "List[string]",
+          "parameters": {
+            "body": {
+              "TournamentCodeParametersV5": {
+                "type": "TournamentCodeParametersV5 { \"allowedParticipants\": {}, \"enoughPlayers\": true, \"mapType\": \"\", \"metadata\": \"\", \"pickType\": \"\", \"spectatorType\": \"\", \"teamSize\": 0 }",
+                "required": true
+              }
+            },
+            "query": {
+              "count": {
+                "type": "int",
+                "required": false
+              },
+              "tournamentId": {
+                "type": "long",
+                "required": true
+              }
+            }
+          },
+          "models": {}
+        },
+        {
+          "id": "tournament-v5.getGames",
+          "method": "GET",
+          "path": "/lol/tournament/v5/games/by-code/{tournamentCode}",
+          "rso": false,
+          "response": "Set[TournamentGamesV5]",
+          "parameters": {
+            "path": {
+              "tournamentCode": {
+                "type": "string",
+                "required": true
+              }
+            }
+          },
+          "models": {
+            "TournamentGamesV5": {
+              "gameId": "long",
+              "gameMap": "int",
+              "gameMode": "string",
+              "gameName": "string",
+              "gameType": "string",
+              "losingTeam": "List[TournamentTeamV5]",
+              "metaData": "string",
+              "region": "string",
+              "shortCode": "string",
+              "startTime": "long",
+              "winningTeam": "List[TournamentTeamV5]"
+            },
+            "TournamentTeamV5": {
+              "puuid": "string"
+            }
+          }
+        },
+        {
+          "id": "tournament-v5.getLobbyEventsByCode",
+          "method": "GET",
+          "path": "/lol/tournament/v5/lobby-events/by-code/{tournamentCode}",
+          "rso": false,
+          "response": "LobbyEventV5DTOWrapper",
+          "parameters": {
+            "path": {
+              "tournamentCode": {
+                "type": "string",
+                "required": true
+              }
+            }
+          },
+          "models": {
+            "LobbyEventV5DTO": {
+              "eventType": "string",
+              "puuid": "string",
+              "timestamp": "string"
+            },
+            "LobbyEventV5DTOWrapper": {
+              "eventList": "List[LobbyEventV5DTO]"
+            }
+          }
+        },
+        {
+          "id": "tournament-v5.getTournamentCode",
+          "method": "GET",
+          "path": "/lol/tournament/v5/codes/{tournamentCode}",
+          "rso": false,
+          "response": "TournamentCodeV5DTO",
+          "parameters": {
+            "path": {
+              "tournamentCode": {
+                "type": "string",
+                "required": true
+              }
+            }
+          },
+          "models": {
+            "TournamentCodeV5DTO": {
+              "code": "string",
+              "id": "int",
+              "lobbyName": "string",
+              "map": "string",
+              "metaData": "string",
+              "participants": "Set[string]",
+              "password": "string",
+              "pickType": "string",
+              "providerId": "int",
+              "region": "string",
+              "spectators": "string",
+              "teamSize": "int",
+              "tournamentId": "int"
+            }
+          }
+        },
+        {
+          "id": "tournament-v5.registerProviderData",
+          "method": "POST",
+          "path": "/lol/tournament/v5/providers",
+          "rso": false,
+          "response": "int",
+          "parameters": {
+            "body": {
+              "ProviderRegistrationParametersV5": {
+                "type": "ProviderRegistrationParametersV5 { \"region\": \"\", \"url\": \"\" }",
+                "required": true
+              }
+            }
+          },
+          "models": {}
+        },
+        {
+          "id": "tournament-v5.registerTournament",
+          "method": "POST",
+          "path": "/lol/tournament/v5/tournaments",
+          "rso": false,
+          "response": "int",
+          "parameters": {
+            "body": {
+              "TournamentRegistrationParametersV5": {
+                "type": "TournamentRegistrationParametersV5 { \"name\": \"\", \"providerId\": 0 }",
+                "required": true
+              }
+            }
+          },
+          "models": {}
+        },
+        {
+          "id": "tournament-v5.updateCode",
+          "method": "PUT",
+          "path": "/lol/tournament/v5/codes/{tournamentCode}",
+          "rso": false,
+          "response": "void",
+          "parameters": {
+            "body": {
+              "TournamentCodeUpdateParametersV5": {
+                "type": "TournamentCodeUpdateParametersV5 { \"allowedParticipants\": {}, \"mapType\": \"\", \"pickType\": \"\", \"spectatorType\": \"\" }",
+                "required": false
+              }
+            },
+            "path": {
+              "tournamentCode": {
+                "type": "string",
+                "required": true
+              }
+            }
+          },
+          "models": {}
+        }
+      ]
+    }
+  }
+}

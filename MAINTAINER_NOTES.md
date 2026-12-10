@@ -8,11 +8,11 @@ The package wraps Riot's public League of Legends and shared Account APIs. Keep 
 
 The build also generates `dist/docs/index.html` from the TypeScript public exports, endpoint catalog, README, and Markdown guides. It is a standalone offline viewer shipped with the package. `npm run docs` builds and opens it; `npm run docs:build` only regenerates the HTML. The `riftjs-docs` executable serves only that HTML on the loopback interface and supports `--no-open` and `--port`. No compiler or documentation dependencies are needed to view an installed package's docs. Keep method descriptions in source JSDoc and usage explanations in the Markdown guides.
 
-Run `npm run check:coverage` to compare the local catalog with Riot's official reference. The weekly workflow detects missing, changed, and removed operations and fails if Riot's reference format changes; it does not automatically modify code. For each change:
+Run `npm run check:coverage` to compare the local catalog with Riot's official reference. The weekly workflow detects missing, changed, and removed families/operations, authentication, parameter signatures, return types, and response-model fields against `scripts/reference/riot-reference.json`. It reports per-family fetch/parse failures as incomplete verification; it does not automatically modify code. For each change:
 
 1. Review the official operation's path, HTTP method, routing, query/body schema, authentication, and return value.
 2. Update `src/endpoints/catalog.json`, `complete-types.ts`, and validation in `complete.ts` as needed. Update `types.ts` and legacy aliases when affected.
-3. Update `docs/ENDPOINTS.md`, README examples, and CHANGELOG. Do not silently retain an endpoint that Riot has removed.
+3. Review and update the raw drift baseline (see `scripts/reference/README.md`), `docs/ENDPOINTS.md`, README examples, and CHANGELOG. Do not silently retain an endpoint that Riot has removed.
 4. Extend offline tests for changed behavior, especially authentication, method buckets, mutations, and routing. Do not create tournaments in CI or bulk-probe live APIs.
 
 Response DTOs and per-endpoint query types are generated from `scripts/reference/riot-schema.json` using `npm run types:generate`. See the snapshot README for provenance and update instructions. Keep mode-dependent fields optional. These are static types, without runtime payload validation. Real tournament and RSO access require Riot approval.

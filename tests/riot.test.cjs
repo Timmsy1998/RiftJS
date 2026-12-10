@@ -58,6 +58,40 @@ test('platform/regional/account/tournament routes remain separate, including SEA
     await assert.rejects(api.getMatch('id', { region: 'evil.example' }), /routing/);
 });
 
+test('replays use the token player and reject the removed PUUID endpoint', async () => {
+    const replay = { total: 1, matchFileURLs: ['https://example.com/replay'] };
+    handler = config => response(config, replay);
+    const api = new RiotAPI({ accessToken: 'OAUTH_SECRET', region: 'ME1', rateLimits: [] });
+    assert.deepEqual(await api.getMatchReplays(), replay);
+    assert.deepEqual(await api.callEndpoint('match-v5.getReplayByAccessToken', {}, { region: 'ASIA' }), replay);
+    assert.deepEqual(requests.map(r => r.baseURL), ['https://europe.api.riotgames.com', 'https://asia.api.riotgames.com']);
+    for (const request of requests) {
+        assert.equal(request.url, '/lol/match/v5/matches/replays');
+        assert.deepEqual(Object.keys(request.params ?? {}), []);
+        assert.equal(request.headers.toJSON().Authorization, 'Bearer OAUTH_SECRET');
+        assert.equal(request.headers.toJSON()['X-Riot-Token'], undefined);
+    }
+    await assert.rejects(client({ accessToken: undefined }).getMatchReplays(), /accessToken/);
+    await assert.rejects(api.callEndpoint('match-v5.getReplay', { puuid: 'player' }), /Unknown/);
+    assert.equal(requests.length, 2);
+    assert.equal(api.getMatchReplaysByPuuid, undefined);
+});
+
+test('ME1 uses Europe and merged PH2/TH2 platforms use SG2', async () => {
+    for (const region of ['ME1', 'PH2', 'TH2']) {
+        const api = client({ region });
+        await api.getPlatformStatus();
+        await api.getSummonerByPuuid('player');
+        await api.getMatch('match');
+        await api.getAccountByPuuid('player');
+    }
+    assert.deepEqual(requests.map(r => r.baseURL), [
+        'https://me1.api.riotgames.com', 'https://me1.api.riotgames.com', 'https://europe.api.riotgames.com', 'https://europe.api.riotgames.com',
+        'https://sg2.api.riotgames.com', 'https://sg2.api.riotgames.com', 'https://sea.api.riotgames.com', 'https://asia.api.riotgames.com',
+        'https://sg2.api.riotgames.com', 'https://sg2.api.riotgames.com', 'https://sea.api.riotgames.com', 'https://asia.api.riotgames.com',
+    ]);
+});
+
 test('legacy methods preserve rank metrics, paging filters, caps and encode match identifiers', async () => {
     handler = config => config.url.includes('/entries/') ? response(config, [{ queueType: 'RANKED_SOLO_5x5', wins: 3, losses: 1 }]) : config.url.endsWith('/ids') ? response(config, ['id1','id2'].slice(0, config.params.count)) : response(config, {});
     const api = client();

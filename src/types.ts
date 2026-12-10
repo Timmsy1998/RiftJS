@@ -8,6 +8,7 @@ export type RegionCode =
     | 'KR'
     | 'LA1'
     | 'LA2'
+    | 'ME1'
     | 'NA1'
     | 'OC1'
     | 'TR1'

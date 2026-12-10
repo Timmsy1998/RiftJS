@@ -36,7 +36,7 @@ export interface CompleteEndpointMethods {
     getRsoMatchTimeline(matchId: string, options?: EndpointOptions): Promise<Record<string, unknown>>;
     getPlatformStatus(options?: EndpointOptions): Promise<Record<string, unknown>>;
     getMatchIdsByPuuid(puuid: string, options?: EndpointOptions): Promise<string[]>;
-    getMatchReplaysByPuuid(puuid: string, options?: EndpointOptions): Promise<Record<string, unknown>>;
+    getMatchReplays(options?: EndpointOptions): Promise<Record<string, unknown>>;
     getMatch(matchId: string, options?: EndpointOptions): Promise<Record<string, unknown>>;
     getMatchTimeline(matchId: string, options?: EndpointOptions): Promise<Record<string, unknown>>;
     getCurrentGameByPuuid(encryptedPUUID: string, options?: EndpointOptions): Promise<Record<string, unknown>>;
@@ -92,7 +92,7 @@ export type RiotEndpointId =
     | 'lol-rso-match-v1.getTimeline'
     | 'lol-status-v4.getPlatformData'
     | 'match-v5.getMatchIdsByPUUID'
-    | 'match-v5.getReplay'
+    | 'match-v5.getReplayByAccessToken'
     | 'match-v5.getMatch'
     | 'match-v5.getTimeline'
     | 'spectator-v5.getCurrentGameInfoByPuuid'

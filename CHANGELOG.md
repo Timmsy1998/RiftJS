@@ -2,6 +2,10 @@
 
 ## 4.0.0 — unreleased
 
+- Refresh all 53 Riot operations against the official reference on 2026-12-10. Replace removed replay-by-PUUID access with `getMatchReplays(options?)` / `match-v5.getReplayByAccessToken`, using `/lol/match/v5/matches/replays` and an RSO bearer token.
+- Add Middle East (`ME1`) routing and route legacy `PH2`/`TH2` selections to the merged `SG2` server.
+- Detect authentication drift as well as operation, path, and HTTP method changes, with offline regression coverage.
+
 - Bundle searchable offline HTML API documentation and a `riftjs-docs` command to browse it locally.
 - Add all 53 operations in the current Riot League of Legends/shared Account reference, including Tournament V5, Tournament Stub V5, RSO match access, replays, champion mastery, challenges, Clash, spectator, rotations, and status.
 - Add a frozen endpoint catalog, restricted generic dispatcher, typed arguments and tournament bodies, explicit routing options, and cancellation.

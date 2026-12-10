@@ -89,7 +89,7 @@ await riot.getTopChampionMasteriesByPuuid(puuid, { query: { count: 3 } });
 
 `EndpointOptions` contains `region`, `query`, and `signal`. Query values are strings, numbers, booleans, or undefined. Consult Riot's reference for accepted filters. Match-ID pagination validates `start >= 0` and `count` from 0 to 100.
 
-Platform routes: `BR1`, `EUN1`, `EUW1`, `JP1`, `KR`, `LA1`, `LA2`, `NA1`, `OC1`, `TR1`, `RU`, `PH2`, `SG2`, `TH2`, `TW2`, `VN2`. Regional operations also accept `AMERICAS`, `EUROPE`, `ASIA`, and `SEA`. Account V1 uses Americas, Europe, or Asia; SEA platform selections route account calls to Asia. Tournament APIs always use Americas, with the game server selected by the provider body's tournament region.
+Platform routes: `BR1`, `EUN1`, `EUW1`, `JP1`, `KR`, `LA1`, `LA2`, `ME1`, `NA1`, `OC1`, `TR1`, `RU`, `SG2`, `TW2`, `VN2`. `PH2` and `TH2` remain compatibility aliases for `SG2` following Riot's server merge. `ME1` uses Europe for regional calls. Regional operations also accept `AMERICAS`, `EUROPE`, `ASIA`, and `SEA`. Account V1 uses Americas, Europe, or Asia; SEA platform selections route account calls to Asia. Tournament APIs always use Americas, with the game server selected by the provider body's tournament region.
 
 `RIOT_ENDPOINTS` is a frozen catalog of IDs, names, paths, methods, routes, and RSO flags. The restricted generic dispatcher supports every catalog operation without accepting arbitrary URLs:
 

@@ -1,6 +1,6 @@
 # Complete endpoint reference
 
-53 operations from [Riot’s official reference](https://developer.riotgames.com/apis). The catalog and declarations are maintained together; `npm run check:coverage` checks for upstream path/method changes, additions, and removals.
+53 operations verified on 2026-12-10 against [Riot’s official reference](https://developer.riotgames.com/apis). The catalog and declarations are maintained together; `npm run check:coverage` checks for upstream path, method, and authentication changes, additions, and removals.
 
 All methods belong to `RiotAPI`. `options?: EndpointOptions` accepts `region`, `query`, and `signal`. See [README](../README.md) for credentials, rate limits, routing, tournament examples, and permissions. Objects use broad `Record<string, unknown>` response types; refer to Riot for DTO fields and accepted query filters.
 
@@ -90,9 +90,11 @@ Routes: platform = selected game platform; regional = its regional host; account
 | Method signature | HTTP path | Route / auth | Return |
 | --- | --- | --- | --- |
 | `getMatchIdsByPuuid(puuid: string, options?: EndpointOptions)` | `GET /lol/match/v5/matches/by-puuid/{puuid}/ids` | regional / API key | `string[]` |
-| `getMatchReplaysByPuuid(puuid: string, options?: EndpointOptions)` | `GET /lol/match/v5/matches/by-puuid/{puuid}/replays` | regional / API key | `Record<string, unknown>` |
+| `getMatchReplays(options?: EndpointOptions)` | `GET /lol/match/v5/matches/replays` | regional / rso | `Record<string, unknown>` |
 | `getMatch(matchId: string, options?: EndpointOptions)` | `GET /lol/match/v5/matches/{matchId}` | regional / API key | `Record<string, unknown>` |
 | `getMatchTimeline(matchId: string, options?: EndpointOptions)` | `GET /lol/match/v5/matches/{matchId}/timeline` | regional / API key | `Record<string, unknown>` |
+
+Replay access uses the RSO player identified by `accessToken`, with no PUUID argument or query parameters. Use `new RiotAPI({ accessToken }).getMatchReplays({ region: 'EUROPE' })`. This replaces the removed `getMatchReplaysByPuuid(puuid)` / `match-v5.getReplay` operation; the current dispatcher ID is `match-v5.getReplayByAccessToken`. The response contains `total` and `matchFileURLs`.
 
 ## spectator-v5
 

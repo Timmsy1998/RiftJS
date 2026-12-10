@@ -13,6 +13,12 @@ const id: RiotEndpointId = 'match-v5.getMatch';
 const typed = riot.callEndpoint<{ metadata: { matchId: string } }>(id, { matchId: 'NA1_123' });
 typed.then(match => { const matchId: string = match.metadata.matchId; return matchId; });
 new RiotAPI({ accessToken: 'test-token' }).getAccountMe();
+new RiotAPI({ accessToken: 'test-token', region: 'ME1' }).getMatchReplays({ region: 'EUROPE' });
+riot.callEndpoint('match-v5.getReplayByAccessToken');
+// @ts-expect-error Riot removed the PUUID replay operation.
+riot.callEndpoint('match-v5.getReplay');
+// @ts-expect-error Replays identify the player through RSO, with no PUUID argument.
+riot.getMatchReplays('puuid');
 riot.getAccountByRiotId('Name#Tag');
 riot.getMatchesWithDetailsByPuuid('puuid', { count: 5 }, 'NA1', { maxMatches: 5 });
 new DataDragon('16.1.1').getItems();

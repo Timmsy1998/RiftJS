@@ -61,7 +61,7 @@ export class RiotTransport {
     }
     async request<T>(config: AxiosRequestConfig, rso = false, endpoint?: string): Promise<AxiosResponse<T>> {
         const target = new URL(config.url!, config.baseURL);
-        if (target.protocol !== 'https:' || !/^(br1|eun1|euw1|jp1|kr|la1|la2|na1|oc1|tr1|ru|ph2|sg2|th2|tw2|vn2|americas|europe|asia|sea)\.api\.riotgames\.com$/.test(target.hostname) || target.port || target.username || target.password) {
+        if (target.protocol !== 'https:' || !/^(br1|eun1|euw1|jp1|kr|la1|la2|me1|na1|oc1|tr1|ru|sg2|tw2|vn2|americas|europe|asia|sea)\.api\.riotgames\.com$/.test(target.hostname) || target.port || target.username || target.password) {
             throw new RiotAPIError('Invalid Riot API host');
         }
         if (rso && !this.#token) throw new RiotAPIError('accessToken is required for RSO endpoints');

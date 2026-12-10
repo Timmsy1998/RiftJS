@@ -280,12 +280,12 @@
     "rso": false
   },
   {
-    "id": "match-v5.getReplay",
-    "name": "getMatchReplaysByPuuid",
+    "id": "match-v5.getReplayByAccessToken",
+    "name": "getMatchReplays",
     "method": "GET",
-    "path": "/lol/match/v5/matches/by-puuid/{puuid}/replays",
+    "path": "/lol/match/v5/matches/replays",
     "route": "regional",
-    "rso": false
+    "rso": true
   },
   {
     "id": "match-v5.getMatch",

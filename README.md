@@ -1,6 +1,6 @@
 # RiftJS
 
-A server-side Node.js wrapper for every operation currently listed in Riot's League of Legends API reference: 53 operations across 14 API families, including Tournament V5, Tournament Stub V5, Riot Sign On (RSO), and the shared Account V1 API. Includes Data Dragon champion and item data, ES module and CommonJS entry points, typed responses and query options, lazy match-history iterators, and optional request caching. Requires Node.js 22 or newer.
+A server-side Node.js wrapper for every operation currently listed in Riot's League of Legends API reference: 53 operations across 14 API families, including Tournament V5, Tournament Stub V5, Riot Sign On (RSO), and the shared Account V1 API. Includes typed Data Dragon static data and assets, request diagnostics, ES module and CommonJS entry points, typed responses and query options, lazy match-history iterators, and optional request caching. Requires Node.js 22 or newer.
 
 Coverage is checked against the [official reference](https://developer.riotgames.com/apis). See the [complete endpoint reference](docs/ENDPOINTS.md) for method signatures, routing, and authentication. Endpoint availability depends on your Riot application permissions; a wrapper cannot grant access to restricted APIs.
 
@@ -74,6 +74,27 @@ await riot.getMatch('NA1_1234567890', {
 });
 ```
 
+### Request diagnostics
+
+```ts
+const riot = new RiotAPI({
+  apiKey: process.env.RIOT_API_KEY,
+  onEvent(event) {
+    if (event.type === 'request:end') {
+      console.log(event.endpoint, event.status, event.durationMs);
+    }
+    if (event.type === 'request:retry') {
+      console.log(event.attempt, event.delayMs);
+    }
+  },
+});
+const limits = riot.getRateLimitState(); // Detached per-host counter snapshot
+```
+
+`onEvent` receives typed lifecycle, queue, attempt, retry, rate-limit wait/update, cache-hit, and deduplication events. Every logical request has a client-local `requestId` and a start followed by completion or error, including cache hits and shared subscribers. Network events belong to the initial request when work is shared. `request:queued` measures time until acquiring the host queue; completion durations include queueing and waiting. Timestamps and rate-limit reset times are epoch milliseconds. Events contain host, catalog endpoint ID, and method, without URLs, player identifiers, credentials, headers, or payloads. Hooks run synchronously when emitted; returned promises are not awaited and hook failures do not affect requests. Keep callbacks fast.
+
+`getRateLimitState()` exposes learned application/method windows and configured local caps after a host has been used: host, scope, limit, interval, count, and reset time. Expired windows report zero usage; 429 cooldowns are surfaced through wait/retry events rather than this counter snapshot. Diagnostics cover the Riot transport; Data Dragon uses its own transport.
+
 Credentials live in JavaScript private fields and are sent only in authentication headers to allowlisted HTTPS Riot hosts. Redirects are disabled, requests have finite timeouts and size caps, path parameters are encoded, and credentials in query parameters are rejected. Errors omit raw Axios config, request/response objects, and upstream messages that could expose credentials.
 
 ## Routes and endpoint options
@@ -99,7 +120,7 @@ const match = await riot.callEndpoint('match-v5.getMatch', {
 }, { region: 'AMERICAS' });
 ```
 
-Named methods, convenience methods, and the dispatcher return nested DTOs inferred from the endpoint. Data Dragon champion and item responses are typed too. Import `MatchDTO`, `AccountDTO`, `SummonerDTO`, or the family-prefixed DTOs when annotating your own functions. `RiotEndpointResponses` and `RiotEndpointQueries` map catalog IDs to response and query types.
+Named methods, convenience methods, and the dispatcher return nested DTOs inferred from the endpoint. Data Dragon responses are typed too. Import `MatchDTO`, `AccountDTO`, `SummonerDTO`, or the family-prefixed DTOs when annotating your own functions. `RiotEndpointResponses` and `RiotEndpointQueries` map catalog IDs to response and query types.
 
 Types follow Riot's reference checked on 2026-12-10. Fields that vary by game mode or patch, including most participant statistics and timeline event details, are optional. Types do not validate responses at runtime. Explicit `callEndpoint<MyResponse>(...)` arguments remain supported as caller assertions.
 
@@ -194,7 +215,25 @@ Filters: `startTime`, `endTime` (epoch seconds), `queue`, `type`, `start`, `coun
 
 ## Data Dragon and errors
 
-`new DataDragon(version?, locale?)` defaults to the latest version and `en_US`. Pin a version such as `16.1.1` when reproducibility matters. `getChampions()` and `getItems()` return their complete static JSON payloads. Version and locale inputs are validated; fetches use 10-second timeouts and disable redirects.
+`new DataDragon(version?, locale?)` defaults to the latest version and `en_US`. Pin a version such as `16.1.1` when reproducibility matters. Concurrent initial calls share version discovery. Changing the public `version` or `locale` affects subsequent requests. Inputs are validated; fetches use 10-second timeouts and disable redirects.
+
+```ts
+const dragon = new DataDragon();
+const champions = await dragon.getChampions();
+const ahri = await dragon.getChampion('Ahri');
+const items = await dragon.getItems();
+const spells = await dragon.getSummonerSpells();
+const runes = await dragon.getRunes();
+const icons = await dragon.getProfileIcons();
+const maps = await dragon.getMaps();
+const versions = await dragon.getVersions();
+const languages = await dragon.getLanguages();
+const realm = await dragon.getRealm('na');
+const portrait = await dragon.getAssetUrl('champion', 'Ahri.png');
+const runeIcon = dragon.getRuneIconUrl(runes[0].icon);
+```
+
+All content methods return their complete typed JSON payloads. `getChampions`, `getChampion`, and `getAssetUrl` accept `{ mode: 'classic' }` for mode-specific data or assets when available for that patch. Asset kinds are `champion`, `item`, `spell`, `passive`, `profileicon`, `map`, and `sprite`; filenames must be PNG/JPG names without directories. Rune icons use the unversioned path provided in rune data. URL helpers validate paths and construct URLs; they do not download images or verify asset availability. Version/language/realm discovery does not need the configured patch.
 
 ```ts
 try {
@@ -221,6 +260,8 @@ npm run test:endpoints   # Optional live read-only smoke checks; needs network
 npm audit
 npm pack --dry-run
 ```
+
+`check:coverage` compares the live reference with the endpoint catalog and a reviewed signature snapshot, including authentication, parameter types/requirements/enums, return types, and response model fields. It discovers added/removed families and retains successful comparisons if another reference fetch fails. `npm run check:coverage -- --format json --output endpoint-drift.json` produces a machine-readable report with source links and before/after values. Exit codes: 0 clean, 1 drift, 2 incomplete verification. This checks published documentation, not live authenticated response payloads.
 
 Live Riot smoke checks require `RIOT_API_KEY` and `TEST_RIOT_ID`; `TEST_TAG_LINE` is optional. Data Dragon live checks run without a key. Tests never create tournaments. CI runs offline checks, framework integration builds, and packaging; a separate weekly workflow reports reference drift. Dependabot proposes dependency updates. These checks detect change; maintainers must review API changes and permissions before releasing. See [maintainer notes](MAINTAINER_NOTES.md).
 

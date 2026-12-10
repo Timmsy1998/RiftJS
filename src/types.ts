@@ -1,4 +1,4 @@
-import type { ChampionsResponse, ItemsResponse } from './datadragon-types';
+import type { ChampionsResponse, ItemsResponse, ChampionDetailsResponse, SummonerSpellsResponse, RunePath, ProfileIconsResponse, MapsResponse, DataDragonRealm, DataDragonContentOptions, DataDragonAssetKind } from './datadragon-types';
 import type { AccountDTO, SummonerDTO, MatchDTO, MatchTimelineDTO, LeagueEntryDTO } from './responses';
 import type { RiotTransport } from './transport';
 
@@ -87,8 +87,18 @@ export interface RiotEndpointsFactoryArgs {
 }
 
 export interface DataDragonEndpointMethods {
-    getChampions(): Promise<ChampionsResponse>;
+    getChampions(options?: DataDragonContentOptions): Promise<ChampionsResponse>;
+    getChampion(id: string, options?: DataDragonContentOptions): Promise<ChampionDetailsResponse>;
     getItems(): Promise<ItemsResponse>;
+    getSummonerSpells(): Promise<SummonerSpellsResponse>;
+    getRunes(): Promise<RunePath[]>;
+    getProfileIcons(): Promise<ProfileIconsResponse>;
+    getMaps(): Promise<MapsResponse>;
+    getVersions(): Promise<string[]>;
+    getLanguages(): Promise<string[]>;
+    getRealm(realm: string): Promise<DataDragonRealm>;
+    getAssetUrl(kind: DataDragonAssetKind, filename: string, options?: DataDragonContentOptions): Promise<string>;
+    getRuneIconUrl(path: string): string;
 }
 
 export type RegionalRoute = 'AMERICAS' | 'EUROPE' | 'ASIA' | 'SEA';
@@ -106,9 +116,40 @@ export interface MatchHistoryOptions extends EndpointOptions<MatchlistOptions> {
     maxMatches?: number;
     delayMs?: number;
 }
+export interface RiotRateLimitState {
+    host: string;
+    /** local, app, or an HTTP method and endpoint path template. */
+    scope: string;
+    limit: number;
+    intervalMs: number;
+    count: number;
+    resetsAt: number;
+}
+export interface RiotRequestContext {
+    /** Monotonic within this client. Deduplicated subscribers have separate IDs. */
+    requestId: number;
+    host: string;
+    endpoint?: string;
+    method: string;
+    timestamp: number;
+}
+export type RiotRequestEvent = RiotRequestContext & (
+    | { type: 'request:start' }
+    | { type: 'request:end'; status: number; durationMs: number }
+    | { type: 'request:error'; status?: number; code?: string; durationMs: number }
+    | { type: 'cache:hit' | 'request:deduplicated' }
+    | { type: 'request:queued'; durationMs: number }
+    | { type: 'request:attempt'; attempt: number }
+    | { type: 'request:retry'; attempt: number; status: number; delayMs: number }
+    | { type: 'rate-limit:wait'; delayMs: number }
+    | { type: 'rate-limit:update'; limits: RiotRateLimitState[] }
+);
+
 export interface RiotAPIOptions {
     /** Set false when your framework manages environment loading. Defaults to true. */
     loadEnv?: boolean;
+    /** Non-blocking telemetry. Exceptions and rejected promises are ignored. No credentials or player identifiers are included. */
+    onEvent?: (event: RiotRequestEvent) => void | Promise<void>;
     apiKey?: string;
     region?: RegionCode;
     /** OAuth bearer token obtained through your approved Riot Sign On integration. */

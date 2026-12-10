@@ -94,6 +94,9 @@ export class RiotAPI implements RiotEndpointMethods {
     /** Remove stored responses. In-flight requests may subsequently populate the cache. */
     clearCache(): void { this.#client.clearCache(); }
 
+    /** Current local, application and method counters for hosts used by this client. */
+    getRateLimitState(): import('./types').RiotRateLimitState[] { return this.#client.getRateLimitState(); }
+
     private _handleError = (error: unknown): Error => {
         if (error instanceof RiotAPIError) return error;
         return new RiotAPIError('Request failed');
@@ -105,7 +108,6 @@ export interface RiotAPI extends CompleteEndpointMethods {}
 export class DataDragon implements DataDragonEndpointMethods {
     public version: string | null;
     public locale: string;
-    private baseURL: string | null;
     private baseURLPromise: Promise<string> | null;
 
     public getChampions!: DataDragonEndpointMethods['getChampions'];
@@ -116,7 +118,6 @@ export class DataDragon implements DataDragonEndpointMethods {
         if (!/^[a-z]{2}_[A-Z]{2}$/.test(locale)) throw new Error('Invalid Data Dragon locale');
         this.version = version;
         this.locale = locale;
-        this.baseURL = null;
         this.baseURLPromise = null;
 
         Object.assign(this, dataDragonEndpoints(() => this.resolveBaseURL()));
@@ -125,28 +126,23 @@ export class DataDragon implements DataDragonEndpointMethods {
     private async resolveBaseURL(): Promise<string> {
         if (this.version !== null && !/^\d+\.\d+\.\d+$/.test(this.version)) throw new Error('Invalid Data Dragon version');
         if (!/^[a-z]{2}_[A-Z]{2}$/.test(this.locale)) throw new Error('Invalid Data Dragon locale');
-        if (this.baseURL) return this.baseURL;
-        if (this.baseURLPromise) return this.baseURLPromise;
-
-        // Maintainer note (Timmsy): share one in-flight resolver to avoid duplicate version requests under concurrency.
-        this.baseURLPromise = (async () => {
-            if (!this.version) {
-                const response = await axios.get<string[]>('https://ddragon.leagueoflegends.com/api/versions.json', { timeout: 10000, maxRedirects: 0 });
-                const latestVersion = Array.isArray(response.data) ? response.data[0] : null;
-                if (typeof latestVersion !== 'string' || !/^\d+\.\d+\.\d+$/.test(latestVersion)) {
-                    throw new Error('Could not resolve latest Data Dragon version');
-                }
-                this.version = latestVersion;
+        if (!this.version) {
+            if (!this.baseURLPromise) {
+                const pending = axios.get<string[]>('https://ddragon.leagueoflegends.com/api/versions.json', { timeout: 10000, maxRedirects: 0 }).then(response => {
+                    const latest = Array.isArray(response.data) ? response.data[0] : null;
+                    if (typeof latest !== 'string' || !/^\d+\.\d+\.\d+$/.test(latest)) throw new Error('Could not resolve latest Data Dragon version');
+                    return latest;
+                });
+                this.baseURLPromise = pending;
+                void pending.finally(() => { if (this.baseURLPromise === pending) this.baseURLPromise = null; }).catch(() => {});
             }
-
-            this.baseURL = `https://ddragon.leagueoflegends.com/cdn/${this.version}/data/${this.locale}`;
-            return this.baseURL;
-        })();
-
-        try {
-            return await this.baseURLPromise;
-        } finally {
-            this.baseURLPromise = null;
+            const latest = await this.baseURLPromise;
+            if (this.version === null) this.version = latest;
         }
+        // Validate again after asynchronous discovery: public configuration may have changed.
+        if (!/^\d+\.\d+\.\d+$/.test(this.version) || !/^[a-z]{2}_[A-Z]{2}$/.test(this.locale)) throw new Error('Invalid Data Dragon version or locale');
+        return `https://ddragon.leagueoflegends.com/cdn/${this.version}/data/${this.locale}`;
     }
 }
+
+export interface DataDragon extends DataDragonEndpointMethods {}

@@ -2,6 +2,10 @@
 
 ## 4.0.0 — unreleased
 
+- Expand typed Data Dragon support with champion details, summoner spells, runes, profile icons, maps, versions, languages, realms, mode-specific content, and validated image URLs. Share initial version discovery and honor subsequent version/locale changes.
+- Add typed request lifecycle, queue, retry, cache, deduplication, and rate-limit hooks, plus detached rate-counter snapshots. Keep credentials and player data out of events and isolate hook failures.
+- Compare live reference parameter signatures and response models with a reviewed 2026-12-10 snapshot. Report family additions/removals, per-family failures, before/after values, JSON output, and distinct drift/incomplete exit codes.
+
 - Patch Next.js/React example dependencies and the locked follow-redirects dependency to address published advisories.
 
 - Add nested response DTOs and endpoint-specific query options for all 53 Riot operations, convenience methods, and Data Dragon champion/item data. Infer dispatcher responses from catalog IDs.

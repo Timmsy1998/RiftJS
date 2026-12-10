@@ -468,3 +468,92 @@ test('cache bypass requests share only with other bypass callers', async () => {
     await api.getMatch('a');
     assert.equal(requests.length, 2);
 });
+
+test('Data Dragon discovers versions and exposes typed content, modes and validated asset paths', async () => {
+    handler = config => response(config, config.url.endsWith('/api/versions.json') ? ['16.24.1'] : { url: config.url });
+    const dd = new DataDragon();
+    const [champions, items] = await Promise.all([dd.getChampions(), dd.getItems()]);
+    assert.equal(requests.filter(r => r.url.endsWith('/api/versions.json')).length, 1);
+    assert.match(champions.url, /16\.24\.1\/data\/en_US\/champion.json$/);
+    assert.match(items.url, /item.json$/);
+    dd.locale = 'fr_FR'; dd.version = '16.23.1';
+    assert.match((await dd.getChampion('Jade_Ahri', { mode: 'classic' })).url, /16\.23\.1\/data\/fr_FR\/mode\/classic\/champion\/Jade_Ahri.json$/);
+    for (const [method, file] of [['getSummonerSpells','summoner'],['getRunes','runesReforged'],['getProfileIcons','profileicon'],['getMaps','map']]) {
+        assert.equal((await dd[method]()).url, `https://ddragon.leagueoflegends.com/cdn/16.23.1/data/fr_FR/${file}.json`);
+    }
+    assert.deepEqual(await dd.getVersions(), ['16.24.1']);
+    assert.match((await dd.getLanguages()).url, /cdn\/languages.json$/);
+    assert.match((await dd.getRealm('NA')).url, /realms\/na.json$/);
+    assert.equal(await dd.getAssetUrl('champion', 'Jade_Ahri.png', { mode: 'classic' }), 'https://ddragon.leagueoflegends.com/cdn/16.23.1/img/mode/classic/champion/Jade_Ahri.png');
+    assert.equal(dd.getRuneIconUrl('perk-images/Styles/7200_Domination.png'), 'https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/7200_Domination.png');
+    for (const call of [() => dd.getChampion('../Ahri'), () => dd.getChampions({ mode: '../evil' }), () => dd.getRealm('../na'), () => dd.getAssetUrl('evil','Ahri.png'), () => dd.getAssetUrl('champion','../Ahri.png')]) await assert.rejects(async () => call(), /Invalid Data Dragon/);
+    assert.throws(() => dd.getRuneIconUrl('https://evil.example/a.png'), /Invalid/);
+    assert.ok(requests.every(r => r.maxRedirects === 0 && r.timeout === 10000));
+});
+
+test('Data Dragon can retry failed version discovery and validates changes while discovery is pending', async () => {
+    const dd = new DataDragon();
+    handler = config => response(config, ['invalid']);
+    await assert.rejects(dd.getItems(), /resolve latest/);
+    handler = config => response(config, config.url.endsWith('/api/versions.json') ? ['16.24.1'] : {});
+    await dd.getItems();
+    assert.equal(dd.version, '16.24.1');
+    const pending = new DataDragon();
+    let release;
+    handler = config => new Promise(resolve => { release = () => resolve(response(config, ['16.24.1'])); });
+    const request = pending.getItems();
+    await new Promise(resolve => setImmediate(resolve));
+    pending.locale = '../bad'; release();
+    await assert.rejects(request, /Invalid Data Dragon/);
+});
+
+test('request telemetry reports retries, header limits, completion and detached snapshots without secrets', async () => {
+    const events = [];
+    const api = client({ onEvent: event => { events.push(event); } });
+    handler = config => requests.length === 1 ? fail(config, 429, { 'retry-after': '0.001', 'x-rate-limit-type': 'method' }) : response(config, {}, { 'x-app-rate-limit': '10:1', 'x-app-rate-limit-count': '2:1', 'x-method-rate-limit': '5:1', 'x-method-rate-limit-count': '1:1' });
+    await api.getMatch('PRIVATE_PLAYER_MATCH');
+    assert.deepEqual(events.filter(e => e.type === 'request:attempt').map(e => e.attempt), [1, 2]);
+    assert.equal(events.find(e => e.type === 'request:retry').status, 429);
+    assert.equal(events[0].type, 'request:start');
+    assert.equal(events.at(-1).type, 'request:end');
+    assert.equal(events.at(-1).status, 200);
+    assert.ok(events.every(e => e.requestId === 1 && e.endpoint === 'match-v5.getMatch' && e.host === 'europe.api.riotgames.com'));
+    assert.ok(events.some(e => e.type === 'rate-limit:update'));
+    const snapshot = api.getRateLimitState();
+    assert.equal(snapshot.find(s => s.scope === 'app').count, 2);
+    snapshot[0].count = 999;
+    assert.equal(api.getRateLimitState().find(s => s.scope === 'app').count, 2);
+    assert.doesNotMatch(JSON.stringify(events), /PRIVATE_PLAYER_MATCH|SECRET|Authorization|X-Riot-Token/);
+});
+
+test('telemetry identifies cache hits and deduplicated subscribers and isolates hook failures', async () => {
+    const events = [];
+    const api = client({ cache: true, deduplicate: true, onEvent: async event => { events.push(event); throw new Error('observer failure'); } });
+    await Promise.all([api.getMatch('one'), api.getMatch('one')]);
+    await api.getMatch('one');
+    assert.equal(requests.length, 1);
+    assert.equal(events.filter(e => e.type === 'request:deduplicated').length, 1);
+    assert.equal(events.filter(e => e.type === 'cache:hit').length, 1);
+    assert.equal(events.filter(e => e.type === 'request:end').length, 3);
+    assert.equal(new Set(events.filter(e => e.type === 'request:start').map(e => e.requestId)).size, 3);
+    await client({ onEvent: () => { throw new Error('sync observer failure'); } }).getMatch('two');
+});
+
+test('telemetry reports errors, queued cancellation and rate-limit waits', async () => {
+    const events = [];
+    const api = client({ maxRetries: 0, onEvent: event => { events.push(event); }, rateLimits: [{ limit: 1, intervalMs: 20 }] });
+    await api.getMatch('one');
+    await api.getMatch('two');
+    assert.ok(events.some(e => e.type === 'rate-limit:wait' && e.delayMs > 0));
+    const controller = new AbortController();
+    let release;
+    handler = config => new Promise(resolve => { release = () => resolve(response(config)); });
+    const first = api.getMatch('three');
+    while (!release) await new Promise(resolve => setTimeout(resolve, 5));
+    const canceled = api.getMatch('four', { signal: controller.signal });
+    controller.abort();
+    await assert.rejects(canceled, e => e.code === 'ERR_CANCELED');
+    release(); await first;
+    assert.equal(events.find(e => e.type === 'request:error').code, 'ERR_CANCELED');
+    assert.equal(events.filter(e => e.type === 'request:start').length, events.filter(e => e.type === 'request:end' || e.type === 'request:error').length);
+});

@@ -68,3 +68,20 @@ const stream: AsyncGenerator<import('../dist').MatchDTO> = riot.iterateMatches('
 new RiotAPI({ apiKey: 'key', cache: { ttlMs: 1000, maxEntries: 20 }, deduplicate: true }).clearCache();
 new DataDragon().getChampions().then(champions => { const attack: number = champions.data.Aatrox.stats.attackdamage; return attack; });
 void stream;
+new DataDragon().getChampion('Ahri').then(result => {
+    const lore: string = result.data.Ahri.lore;
+    const cooldown: number = result.data.Ahri.spells[0].cooldown[0];
+    // @ts-expect-error Champion details have no summary version field.
+    result.data.Ahri.version;
+    return [lore, cooldown];
+});
+new DataDragon().getRunes().then(paths => { const id: number = paths[0].slots[0].runes[0].id; return id; });
+new DataDragon().getAssetUrl('champion', 'Ahri.png', { mode: 'classic' });
+// @ts-expect-error Asset groups are restricted.
+new DataDragon().getAssetUrl('unknown', 'Ahri.png');
+new RiotAPI({ apiKey: 'key', onEvent: event => {
+    if (event.type === 'request:retry') { const delay: number = event.delayMs; void delay; }
+    if (event.type === 'rate-limit:update') { const count: number = event.limits[0].count; void count; }
+    // @ts-expect-error Telemetry omits request configuration.
+    event.config;
+} }).getRateLimitState();

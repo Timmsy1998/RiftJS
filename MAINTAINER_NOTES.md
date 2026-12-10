@@ -15,11 +15,11 @@ Run `npm run check:coverage` to compare the local catalog with Riot's official r
 3. Update `docs/ENDPOINTS.md`, README examples, and CHANGELOG. Do not silently retain an endpoint that Riot has removed.
 4. Extend offline tests for changed behavior, especially authentication, method buckets, mutations, and routing. Do not create tournaments in CI or bulk-probe live APIs.
 
-Object responses currently use broad records. Avoid promising exhaustive DTO validation or universal key access. Real tournament and RSO access require Riot approval.
+Response DTOs and per-endpoint query types are generated from `scripts/reference/riot-schema.json` using `npm run types:generate`. See the snapshot README for provenance and update instructions. Keep mode-dependent fields optional. These are static types, without runtime payload validation. Real tournament and RSO access require Riot approval.
 
 ## Transport invariants
 
-Reuse one client per key/process; the limiter is not distributed. Per-host serialization protects rate reservations. Local caps complement application/method headers, and 429 cooldowns persist even after failed calls. Mutations must never retry automatically. Keep timeouts, cancellation, retry bounds, and sanitized errors intact. No credentials in query strings, error payloads, serialized clients, or redirects.
+Reuse one client per key/process; the limiter is not distributed. Per-host serialization protects rate reservations. Local caps complement application/method headers, and 429 cooldowns persist even after failed calls. Mutations must never retry automatically or enter the cache/deduplication path. Cache storage must stay bounded and client-scoped; cached and shared results must be independently mutable. Validate credentials and destinations before cache lookup. A subscriber may cancel shared work only after all subscribers have cancelled. Keep timeouts, cancellation, retry bounds, and sanitized errors intact. No credentials in query strings, error payloads, serialized clients, or redirects.
 
 ## Release checklist
 

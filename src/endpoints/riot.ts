@@ -1,3 +1,4 @@
+import type { AccountDTO, SummonerDTO, MatchDTO, MatchTimelineDTO } from '../responses';
 import type {
     MatchDetailsPacing,
     MatchlistAllPacing,
@@ -53,7 +54,7 @@ export default function riotEndpoints({
         const shard = regionMap[resolvedRegion].shard.replace('sea.', 'asia.');
 
         try {
-            const response = await client.get<Record<string, unknown>>(
+            const response = await client.get<AccountDTO>(
                 `/riot/account/v1/accounts/by-riot-id/${encodeURIComponent(gameName)}/${encodeURIComponent(tag)}`,
                 { baseURL: `https://${shard}` }
             );
@@ -71,7 +72,7 @@ export default function riotEndpoints({
         const platform = regionMap[resolvedRegion].platform;
 
         try {
-            const response = await client.get<Record<string, unknown>>(
+            const response = await client.get<SummonerDTO>(
                 `/lol/summoner/v4/summoners/by-puuid/${encodeURIComponent(puuid)}`,
                 { baseURL: `https://${platform}` }
             );
@@ -131,7 +132,7 @@ export default function riotEndpoints({
         const shard = regionMap[resolvedRegion].shard;
 
         try {
-            const response = await client.get<Record<string, unknown>>(`/lol/match/v5/matches/${encodeURIComponent(matchId)}`, {
+            const response = await client.get<MatchDTO>(`/lol/match/v5/matches/${encodeURIComponent(matchId)}`, {
                 baseURL: `https://${shard}`,
             });
             return response.data;
@@ -145,7 +146,7 @@ export default function riotEndpoints({
         const shard = regionMap[resolvedRegion].shard;
 
         try {
-            const response = await client.get<Record<string, unknown>>(`/lol/match/v5/matches/${encodeURIComponent(matchId)}/timeline`, {
+            const response = await client.get<MatchTimelineDTO>(`/lol/match/v5/matches/${encodeURIComponent(matchId)}/timeline`, {
                 baseURL: `https://${shard}`,
             });
             return response.data;
@@ -202,7 +203,7 @@ export default function riotEndpoints({
         const maxMatches =
             Number.isInteger(pacing.maxMatches) && Number(pacing.maxMatches) >= 0 ? Number(pacing.maxMatches) : null;
         const matchIds = await getMatchlistByPuuidAll(puuid, options, region, { delayMs: pageDelayMs, maxMatches });
-        const matches: Record<string, unknown>[] = [];
+        const matches: MatchDTO[] = [];
 
         for (let i = 0; i < matchIds.length; i += 1) {
             matches.push(await getMatchById(matchIds[i], region));

@@ -1,3 +1,5 @@
+import type { ChampionsResponse, ItemsResponse } from './datadragon-types';
+import type { AccountDTO, SummonerDTO, MatchDTO, MatchTimelineDTO, LeagueEntryDTO } from './responses';
 import type { RiotTransport } from './transport';
 
 export type RegionCode =
@@ -30,7 +32,7 @@ export interface MatchlistOptions {
     startTime?: number;
     endTime?: number;
     queue?: number;
-    type?: string;
+    type?: 'ranked' | 'normal' | 'tourney' | 'tutorial';
     start?: number;
     count?: number;
 }
@@ -46,27 +48,23 @@ export interface MatchDetailsPacing {
     maxMatches?: number | null;
 }
 
-export interface RankEntry extends Record<string, unknown> {
-    queueType?: string;
-    wins?: number;
-    losses?: number;
-}
+export interface RankEntry extends LeagueEntryDTO {}
 
 export interface RankEntryWithMetrics extends RankEntry {
     winRate: number;
 }
 
 export interface RiotEndpointMethods {
-    getAccountByRiotId(riotId: string, tagLine?: string | null, region?: RegionCode): Promise<Record<string, unknown>>;
-    getSummonerByPuuid(puuid: string, region?: RegionCode): Promise<Record<string, unknown>>;
+    getAccountByRiotId(riotId: string, tagLine?: string | null, region?: RegionCode): Promise<AccountDTO>;
+    getSummonerByPuuid(puuid: string, region?: RegionCode): Promise<SummonerDTO>;
     getRankEntriesByPuuid(puuid: string, region?: RegionCode): Promise<RankEntry[]>;
     getRankByPuuid(
         puuid: string,
         region?: RegionCode
     ): Promise<{ solo: RankEntryWithMetrics | null; flex: RankEntryWithMetrics | null; entries: RankEntry[] }>;
     getMatchlistByPuuid(puuid: string, options?: MatchlistOptions, region?: RegionCode): Promise<string[]>;
-    getMatchById(matchId: string, region?: RegionCode): Promise<Record<string, unknown>>;
-    getMatchTimelineById(matchId: string, region?: RegionCode): Promise<Record<string, unknown>>;
+    getMatchById(matchId: string, region?: RegionCode): Promise<MatchDTO>;
+    getMatchTimelineById(matchId: string, region?: RegionCode): Promise<MatchTimelineDTO>;
     getMatchlistByPuuidAll(
         puuid: string,
         options?: MatchlistOptions,
@@ -78,7 +76,7 @@ export interface RiotEndpointMethods {
         options?: MatchlistOptions,
         region?: RegionCode,
         pacing?: MatchDetailsPacing
-    ): Promise<{ matchIds: string[]; matches: Record<string, unknown>[] }>;
+    ): Promise<{ matchIds: string[]; matches: MatchDTO[] }>;
 }
 
 export interface RiotEndpointsFactoryArgs {
@@ -89,13 +87,25 @@ export interface RiotEndpointsFactoryArgs {
 }
 
 export interface DataDragonEndpointMethods {
-    getChampions(): Promise<Record<string, unknown>>;
-    getItems(): Promise<Record<string, unknown>>;
+    getChampions(): Promise<ChampionsResponse>;
+    getItems(): Promise<ItemsResponse>;
 }
 
 export type RegionalRoute = 'AMERICAS' | 'EUROPE' | 'ASIA' | 'SEA';
 export type RoutingRegion = RegionCode | RegionalRoute;
 export interface RateLimitWindow { limit: number; intervalMs: number }
+export interface CacheOptions {
+    /** Successful GET response lifetime. Defaults to 30 seconds. */
+    ttlMs?: number;
+    /** Maximum cached responses per client. Defaults to 1000. */
+    maxEntries?: number;
+}
+export interface MatchHistoryOptions extends EndpointOptions<MatchlistOptions> {
+    /** Page size 1–100. Defaults to query.count or 100. */
+    pageSize?: number;
+    maxMatches?: number;
+    delayMs?: number;
+}
 export interface RiotAPIOptions {
     /** Set false when your framework manages environment loading. Defaults to true. */
     loadEnv?: boolean;
@@ -103,15 +113,21 @@ export interface RiotAPIOptions {
     region?: RegionCode;
     /** OAuth bearer token obtained through your approved Riot Sign On integration. */
     accessToken?: string;
+    /** In-memory cache; disabled by default. */
+    cache?: boolean | CacheOptions;
+    /** Share concurrent identical GETs; disabled by default. */
+    deduplicate?: boolean;
     timeoutMs?: number;
     maxRetries?: number;
     maxRateLimitWaitMs?: number;
     /** Local caps supplement limits learned from Riot response headers. */
     rateLimits?: RateLimitWindow[];
 }
-export interface EndpointOptions {
+export interface EndpointOptions<Query = Record<string, string | number | boolean | undefined>> {
     region?: RoutingRegion;
-    query?: Record<string, string | number | boolean | undefined>;
+    query?: Query;
+    /** Skip both cache reads and writes for this request. */
+    cache?: boolean;
     signal?: AbortSignal;
 }
 export type TournamentRegion = 'BR' | 'EUNE' | 'EUW' | 'JP' | 'LAN' | 'LAS' | 'NA' | 'OCE' | 'PBE' | 'RU' | 'TR' | 'KR' | 'PH' | 'SG' | 'TH' | 'TW' | 'VN';

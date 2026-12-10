@@ -31,6 +31,7 @@
     "test": "npm run build && tsc -p tests/tsconfig.json && tsc -p tests/tsconfig.nodenext.json && tsc -p tests/tsconfig.bundler.json && node --test tests/*.test.cjs",
     "test:endpoints": "npm run build && node dist/test-endpoints.js",
     "prepack": "npm run build",
+    "types:generate": "node scripts/generate-types.mjs",
     "check:coverage": "node scripts/check-endpoint-coverage.mjs",
     "test:integrations": "node scripts/test-integrations.mjs",
     "docs:build": "node scripts/build-docs.mjs",

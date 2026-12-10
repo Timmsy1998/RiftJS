@@ -1,0 +1,7 @@
+# Riot response schema snapshot
+
+`riot-schema.json` records response field names/types, operation response types, and query parameters from the 14 supported families in [Riot's official API reference](https://developer.riotgames.com/apis), checked on 2026-12-10. It contains schema facts rather than reference descriptions. Endpoint IDs, methods, paths, and authentication remain in `src/endpoints/catalog.json`.
+
+To update, review each operation's Return value, Response Classes, and Query Parameters in the official reference and update this snapshot. Models with the same name within a family are merged; fields that occur only in some responses must be optional in the generator. Review optional fields and schema inconsistencies rather than assuming every displayed field is always present. Run `npm run types:generate`, inspect the resulting DTO and method declaration changes, and update consumer tests and the endpoint guide.
+
+The generator resolves recursive lists/maps, family-prefixes DTO names, and applies explicit corrections for the active-shard response, RSO match models, participant-frame maps, mastery grade counts, Clash player team IDs, and mode-dependent match fields. Timeline events include common optional event-specific fields beyond the reference's narrow event listing. Empty reference enum models are represented as strings. Generation is offline and deterministic; it does not claim live schema validation. `npm run check:coverage` separately checks operation drift against the live reference.

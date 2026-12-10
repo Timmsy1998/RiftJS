@@ -2,6 +2,10 @@
 
 ## 4.0.0 — unreleased
 
+- Add nested response DTOs and endpoint-specific query options for all 53 Riot operations, convenience methods, and Data Dragon champion/item data. Infer dispatcher responses from catalog IDs.
+- Add lazy `iterateMatchIds` and `iterateMatches` async iterators with filters, bounded paging, duplicate suppression, early exit, and cancellation.
+- Add opt-in bounded TTL/LRU response caching, `clearCache()`, per-request cache bypass, and independent request deduplication with subscriber-aware cancellation.
+
 - Refresh all 53 Riot operations against the official reference on 2026-12-10. Replace removed replay-by-PUUID access with `getMatchReplays(options?)` / `match-v5.getReplayByAccessToken`, using `/lol/match/v5/matches/replays` and an RSO bearer token.
 - Add Middle East (`ME1`) routing and route legacy `PH2`/`TH2` selections to the merged `SG2` server.
 - Detect authentication drift as well as operation, path, and HTTP method changes, with offline regression coverage.
@@ -22,4 +26,4 @@
 - Enable npm trusted publishing with OIDC, force the correct scoped registry, and explain registry authorization failures.
 - Build before packing in framework integration checks so lifecycle logs cannot corrupt the tarball JSON metadata.
 
-Breaking changes: browser imports are rejected; Node.js 22+ is required; the public API key/raw client are no longer exposed; Riot errors omit raw upstream messages; all Riot requests now have default rate pacing, timeouts, and retries. `npm test` is offline; use `npm run test:endpoints` for live smoke checks. Existing convenience method signatures remain supported.
+Breaking changes: browser imports are rejected; Node.js 22+ is required; the public API key/raw client are no longer exposed; Riot errors omit raw upstream messages; all Riot requests now have default rate pacing, timeouts, and retries. `npm test` is offline; use `npm run test:endpoints` for live smoke checks. Existing convenience method call signatures remain supported. Response types now use DTOs, and query options reject unsupported fields; callers relying on broad records or arbitrary query fields may need to update their annotations.

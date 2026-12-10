@@ -16,6 +16,8 @@ export class RiotAPIError extends Error {
     }
 }
 
+type RequestConfig = AxiosRequestConfig & { cache?: boolean };
+interface Flight { promise: Promise<AxiosResponse>; controller: AbortController; subscribers: number }
 interface Bucket { limit: number; durationMs: number; count: number; reset: number }
 interface HostState { tail: Promise<void>; buckets: Map<string, Bucket[]>; blocked: Map<string, number> }
 const positive = (value: number, name: string): number => {
@@ -37,6 +39,11 @@ const pairs = (value: unknown): Array<[number, number]> => String(value ?? '').s
 export class RiotTransport {
     #client = axios.create({ timeout: 10000, maxRedirects: 0, maxContentLength: 32 * 1024 * 1024, maxBodyLength: 1024 * 1024 });
     #hosts = new Map<string, HostState>();
+    #cache = new Map<string, { expires: number; data: unknown }>();
+    #flights = new Map<string, Flight>();
+    #cacheTtl = 0;
+    #cacheMax = 1000;
+    #deduplicate = false;
     #key: string;
     #token?: string;
     #timeout: number;
@@ -44,6 +51,13 @@ export class RiotTransport {
     #maxWait: number;
     #limits: RateLimitWindow[];
     constructor(key: string, options: RiotAPIOptions) {
+        this.#deduplicate = options.deduplicate ?? false;
+        if (options.cache) {
+            const settings = typeof options.cache === 'object' ? options.cache : {};
+            this.#cacheTtl = positive(settings.ttlMs ?? 30000, 'cache ttlMs');
+            this.#cacheMax = settings.maxEntries ?? 1000;
+            if (!Number.isSafeInteger(this.#cacheMax) || this.#cacheMax < 1) throw new Error('cache maxEntries must be a positive integer');
+        }
         this.#key = key.trim();
         this.#token = options.accessToken?.trim();
         this.#timeout = positive(options.timeoutMs ?? 10000, 'timeoutMs');
@@ -56,10 +70,12 @@ export class RiotTransport {
             if (!Number.isSafeInteger(limit.limit) || limit.limit < 1) throw new Error('rate limit must be a positive integer');
         }
     }
-    get<T>(url: string, config: AxiosRequestConfig = {}): Promise<AxiosResponse<T>> {
+    get<T>(url: string, config: RequestConfig = {}): Promise<AxiosResponse<T>> {
         return this.request<T>({ ...config, url, method: 'GET' });
     }
-    async request<T>(config: AxiosRequestConfig, rso = false, endpoint?: string): Promise<AxiosResponse<T>> {
+    clearCache(): void { this.#cache.clear(); }
+
+    async request<T>(config: RequestConfig, rso = false, endpoint?: string): Promise<AxiosResponse<T>> {
         const target = new URL(config.url!, config.baseURL);
         if (target.protocol !== 'https:' || !/^(br1|eun1|euw1|jp1|kr|la1|la2|me1|na1|oc1|tr1|ru|sg2|tw2|vn2|americas|europe|asia|sea)\.api\.riotgames\.com$/.test(target.hostname) || target.port || target.username || target.password) {
             throw new RiotAPIError('Invalid Riot API host');
@@ -67,6 +83,62 @@ export class RiotTransport {
         if (rso && !this.#token) throw new RiotAPIError('accessToken is required for RSO endpoints');
         if (!rso && !this.#key) throw new RiotAPIError('apiKey is required for this endpoint');
         if ([...target.searchParams.keys(), ...Object.keys(config.params ?? {})].some(k => /api.?key|token|authorization/i.test(k))) throw new RiotAPIError('Credentials are not allowed in query parameters');
+        if (config.signal?.aborted) throw new RiotAPIError('Request canceled', { code: 'ERR_CANCELED' });
+        if (config.method?.toUpperCase() !== 'GET' || (!this.#cacheTtl && !this.#deduplicate)) return this.execute<T>(config, rso, endpoint);
+        // Per-client storage isolates credentials. Sorted scalar query values make equivalent calls share a key.
+        const url = new URL(config.url!, config.baseURL);
+        for (const [key, value] of Object.entries(config.params ?? {})) if (value !== undefined && value !== null) url.searchParams.set(key, String(value));
+        url.searchParams.sort();
+        const key = `${rso ? 'rso' : 'key'}:${url.href}`;
+        const useCache = !!this.#cacheTtl && config.cache !== false;
+        const cached = useCache ? this.#cache.get(key) : undefined;
+        if (cached && cached.expires > Date.now()) {
+            this.#cache.delete(key); this.#cache.set(key, cached);
+            return { data: structuredClone(cached.data), status: 200, statusText: 'OK', headers: {}, config: { headers: new AxiosHeaders() } } as AxiosResponse<T>;
+        }
+        if (cached) this.#cache.delete(key);
+        // Bypass requests do not join cache-populating flights.
+        const flightKey = `${key}:${useCache}`;
+        let flight = this.#deduplicate ? this.#flights.get(flightKey) : undefined;
+        if (!flight) {
+            const controller = new AbortController();
+            flight = { controller, subscribers: 0, promise: this.execute<T>({ ...config, signal: controller.signal }, rso, endpoint).then(response => {
+                if (useCache && response.status === 200 && !controller.signal.aborted) {
+                    for (const [k, entry] of this.#cache) if (entry.expires <= Date.now()) this.#cache.delete(k);
+                    this.#cache.delete(key);
+                    while (this.#cache.size >= this.#cacheMax) this.#cache.delete(this.#cache.keys().next().value!);
+                    this.#cache.set(key, { expires: Date.now() + this.#cacheTtl, data: structuredClone(response.data) });
+                }
+                return response;
+            }) };
+            if (this.#deduplicate) this.#flights.set(flightKey, flight);
+            const current = flight;
+            const cleanup = () => { if (this.#flights.get(flightKey) === current) this.#flights.delete(flightKey); };
+            void flight.promise.then(cleanup, cleanup);
+        }
+        const shared = flight;
+        shared.subscribers++;
+        const signal = config.signal as AbortSignal | undefined;
+        return new Promise<AxiosResponse<T>>((resolve, reject) => {
+            let done = false;
+            const finish = () => {
+                if (done) return false;
+                done = true; signal?.removeEventListener('abort', abort);
+                if (--shared.subscribers === 0) {
+                    if (this.#flights.get(flightKey) === shared) this.#flights.delete(flightKey);
+                    shared.controller.abort();
+                }
+                return true;
+            };
+            const abort = () => { if (finish()) reject(new RiotAPIError('Request canceled', { code: 'ERR_CANCELED' })); };
+            signal?.addEventListener('abort', abort, { once: true });
+            if (signal?.aborted) { abort(); return; }
+            shared.promise.then(response => { if (finish()) resolve({ ...response, data: structuredClone(response.data) }); }, error => { if (finish()) reject(error); });
+        });
+    }
+
+    private async execute<T>(config: AxiosRequestConfig, rso = false, endpoint?: string): Promise<AxiosResponse<T>> {
+        const target = new URL(config.url!, config.baseURL);
         const host = target.host;
         const descriptor = catalog.find(e => e.id === endpoint) ?? catalog.find(e => e.method === config.method?.toUpperCase() && new RegExp('^' + e.path.replace(/\{[^}]+\}/g, '[^/]+') + '$').test(target.pathname));
         const method = `${config.method?.toUpperCase()}:${descriptor?.path ?? target.pathname}`;

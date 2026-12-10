@@ -1,6 +1,6 @@
 # RiftJS
 
-A server-side Node.js wrapper for every operation currently listed in Riot's League of Legends API reference: 53 operations across 14 API families, including Tournament V5, Tournament Stub V5, Riot Sign On (RSO), and the shared Account V1 API. Includes Data Dragon champion and item data, ES module and CommonJS entry points, and TypeScript declarations. Requires Node.js 22 or newer.
+A server-side Node.js wrapper for every operation currently listed in Riot's League of Legends API reference: 53 operations across 14 API families, including Tournament V5, Tournament Stub V5, Riot Sign On (RSO), and the shared Account V1 API. Includes Data Dragon champion and item data, ES module and CommonJS entry points, typed responses and query options, lazy match-history iterators, and optional request caching. Requires Node.js 22 or newer.
 
 Coverage is checked against the [official reference](https://developer.riotgames.com/apis). See the [complete endpoint reference](docs/ENDPOINTS.md) for method signatures, routing, and authentication. Endpoint availability depends on your Riot application permissions; a wrapper cannot grant access to restricted APIs.
 
@@ -87,20 +87,58 @@ await riot.getLeagueEntries('RANKED_SOLO_5x5', 'DIAMOND', 'I', {
 await riot.getTopChampionMasteriesByPuuid(puuid, { query: { count: 3 } });
 ```
 
-`EndpointOptions` contains `region`, `query`, and `signal`. Query values are strings, numbers, booleans, or undefined. Consult Riot's reference for accepted filters. Match-ID pagination validates `start >= 0` and `count` from 0 to 100.
+`EndpointOptions<Query>` contains `region`, `query`, `signal`, and `cache`. Named methods infer the query fields and values supported by their endpoint; unknown query fields are rejected by TypeScript. Match-ID pagination validates `start >= 0` and `count` from 0 to 100.
 
 Platform routes: `BR1`, `EUN1`, `EUW1`, `JP1`, `KR`, `LA1`, `LA2`, `ME1`, `NA1`, `OC1`, `TR1`, `RU`, `SG2`, `TW2`, `VN2`. `PH2` and `TH2` remain compatibility aliases for `SG2` following Riot's server merge. `ME1` uses Europe for regional calls. Regional operations also accept `AMERICAS`, `EUROPE`, `ASIA`, and `SEA`. Account V1 uses Americas, Europe, or Asia; SEA platform selections route account calls to Asia. Tournament APIs always use Americas, with the game server selected by the provider body's tournament region.
 
 `RIOT_ENDPOINTS` is a frozen catalog of IDs, names, paths, methods, routes, and RSO flags. The restricted generic dispatcher supports every catalog operation without accepting arbitrary URLs:
 
 ```ts
-interface MyMatch { metadata: { matchId: string } }
-const match = await riot.callEndpoint<MyMatch>('match-v5.getMatch', {
+const match = await riot.callEndpoint('match-v5.getMatch', {
   matchId: 'NA1_1234567890',
 }, { region: 'AMERICAS' });
 ```
 
-Named methods have typed arguments and tournament bodies. JSON object responses use `Record<string, unknown>` rather than exhaustive Riot DTO schemas; arrays and scalar return values are typed separately. Generic response types are caller assertions, not runtime payload validation.
+Named methods, convenience methods, and the dispatcher return nested DTOs inferred from the endpoint. Data Dragon champion and item responses are typed too. Import `MatchDTO`, `AccountDTO`, `SummonerDTO`, or the family-prefixed DTOs when annotating your own functions. `RiotEndpointResponses` and `RiotEndpointQueries` map catalog IDs to response and query types.
+
+Types follow Riot's reference checked on 2026-12-10. Fields that vary by game mode or patch, including most participant statistics and timeline event details, are optional. Types do not validate responses at runtime. Explicit `callEndpoint<MyResponse>(...)` arguments remain supported as caller assertions.
+
+## Stream match history
+
+```ts
+for await (const match of riot.iterateMatches(puuid, {
+  region: 'EUROPE',
+  query: { queue: 420, startTime: 1_700_000_000 },
+  pageSize: 50,
+  maxMatches: 200,
+  signal: AbortSignal.timeout(60_000),
+})) {
+  console.log(match.metadata.matchId, match.info.gameDuration);
+  // break stops further requests.
+}
+```
+
+`iterateMatchIds` yields IDs; `iterateMatches` fetches each full match sequentially as you consume it. Both fetch pages lazily, skip duplicate IDs, and stop on an empty, short, or entirely repeated page. `pageSize` is 1–100 (default `query.count` or 100); `maxMatches` limits the total yielded, with no limit by default. `query.start` selects the starting offset. `delayMs` optionally pauses between pages; normal transport rate limits apply to every request. An abort signal cancels page fetches, detail fetches, and page delays. The iterator remembers IDs already yielded for deduplication.
+
+## Optional caching and request deduplication
+
+```ts
+const riot = new RiotAPI({
+  region: 'EUW1',
+  cache: { ttlMs: 30_000, maxEntries: 1_000 },
+  deduplicate: true,
+});
+const [first, second] = await Promise.all([
+  riot.getMatch('EUW1_1234567890'),
+  riot.getMatch('EUW1_1234567890'),
+]); // One request, independently mutable response objects.
+await riot.getMatch('EUW1_1234567890', { cache: false });
+riot.clearCache();
+```
+
+Both options default to disabled and work independently. `cache: true` uses the defaults shown above. Successful HTTP 200 GET responses are cached per client, URL, query, and authentication mode, with expiry and least-recently-used eviction. Errors and mutations are never cached. `deduplicate: true` shares concurrent identical GET requests, including retries and rate-limit waits. Cancelling one caller leaves the other subscribers running; cancelling all subscribers aborts the underlying request.
+
+Named and convenience Riot methods share this transport; Data Dragon uses its own transport. `cache: false` skips cache reads and writes for that request and shares only with other bypass requests when deduplication is enabled. It does not enable caching on a client configured without it. `clearCache()` removes stored responses; in-flight requests may subsequently repopulate it. Storage is in memory, scoped to the client, and does not coordinate across processes.
 
 ## Tournaments
 

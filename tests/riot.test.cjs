@@ -298,3 +298,173 @@ test('inherited Axios authentication headers cannot mix credentials', async () =
         else common['X-Riot-Token'] = previousKey;
     }
 });
+
+test('match ID iterator pages lazily, deduplicates overlap, respects offsets, filters and limits', async () => {
+    handler = config => response(config, config.params.start === 7 ? ['a', 'b'] : ['b', 'c']);
+    const api = client();
+    const stream = api.iterateMatchIds('puuid', { pageSize: 2, maxMatches: 3, region: 'AMERICAS', query: { start: 7, queue: 420 } });
+    assert.equal(requests.length, 0);
+    assert.equal((await stream.next()).value, 'a');
+    assert.equal(requests.length, 1);
+    assert.equal((await stream.next()).value, 'b');
+    assert.equal((await stream.next()).value, 'c');
+    assert.equal((await stream.next()).done, true);
+    assert.deepEqual(requests.map(r => r.params), [{ start: 7, queue: 420, count: 2 }, { start: 9, queue: 420, count: 1 }]);
+    assert.equal(requests[0].baseURL, 'https://americas.api.riotgames.com');
+});
+
+test('match iterators stop on short/empty/repeated pages and early break skips future details', async () => {
+    handler = config => response(config, config.url.endsWith('/ids') ? ['a', 'b'] : { metadata: { matchId: config.url.split('/').at(-1) } });
+    const api = client();
+    for await (const match of api.iterateMatches('puuid', { pageSize: 2 })) {
+        assert.equal(match.metadata.matchId, 'a'); break;
+    }
+    assert.equal(requests.length, 2);
+    requests.length = 0;
+    const ids = [];
+    for await (const id of api.iterateMatchIds('puuid', { pageSize: 2 })) ids.push(id);
+    assert.deepEqual(ids, ['a', 'b']);
+    assert.equal(requests.length, 2); // Repeated page terminates.
+    handler = config => response(config, []);
+    assert.equal((await api.iterateMatchIds('puuid').next()).done, true);
+});
+
+test('match history validates bounds and cancellation during pacing', async () => {
+    const api = client();
+    for (const options of [{ pageSize: 0 }, { pageSize: 101 }, { maxMatches: -1 }, { maxMatches: NaN }, { delayMs: Infinity }, { query: { start: -1 } }]) {
+        await assert.rejects(api.iterateMatchIds('puuid', options).next());
+    }
+    assert.equal((await api.iterateMatchIds('puuid', { maxMatches: 0 }).next()).done, true);
+    const controller = new AbortController();
+    handler = config => response(config, ['a']);
+    const iterator = api.iterateMatchIds('puuid', { pageSize: 1, delayMs: 10000, signal: controller.signal });
+    await iterator.next();
+    const pending = iterator.next();
+    controller.abort();
+    await assert.rejects(pending, { code: 'ERR_CANCELED' });
+    assert.equal(requests.length, 1);
+});
+
+test('cache is opt-in, bounded, expiring, isolated and returns independent data', async t => {
+    let now = Date.now();
+    t.mock.method(Date, 'now', () => now);
+    handler = config => response(config, { metadata: { matchId: config.url } });
+    const uncached = client();
+    await uncached.getMatch('a'); await uncached.getMatch('a');
+    assert.equal(requests.length, 2);
+    requests.length = 0;
+    const api = client({ cache: { ttlMs: 30, maxEntries: 1 } });
+    const first = await api.getMatch('a'); first.metadata.matchId = 'modified';
+    assert.notEqual((await api.getMatch('a')).metadata.matchId, 'modified');
+    assert.equal(requests.length, 1);
+    await api.getMatch('b'); await api.getMatch('a');
+    assert.equal(requests.length, 3);
+    now += 31;
+    await api.getMatch('a');
+    assert.equal(requests.length, 4);
+    await api.getMatch('a', { cache: false });
+    assert.equal(requests.length, 5);
+    api.clearCache(); await api.getMatch('a');
+    await client({ apiKey: 'OTHER', cache: true }).getMatch('a');
+    assert.equal(requests.length, 7);
+    await assert.rejects(api.getMatch('a', { query: { api_key: undefined } }), /Credentials/);
+});
+
+test('cache keys include query and region; aliases and query ordering share cached responses', async () => {
+    handler = config => response(config, []);
+    const api = client({ cache: true });
+    await api.getMatchIdsByPuuid('p', { query: { count: 5, start: 1 } });
+    await api.getMatchIdsByPuuid('p', { query: { start: 1, count: 5 } });
+    assert.equal(requests.length, 1);
+    await api.getMatchIdsByPuuid('p', { query: { count: 6, start: 1 } });
+    await api.getMatchIdsByPuuid('p', { region: 'AMERICAS', query: { count: 5, start: 1 } });
+    await api.getAccountByPuuid('p'); await api.getEsportsAccountByPuuid('p');
+    assert.equal(requests.length, 4);
+});
+
+test('mutations and failures are never cached', async () => {
+    const api = client({ cache: true, deduplicate: true, maxRetries: 0 });
+    handler = config => fail(config, 503);
+    await assert.rejects(api.getMatch('a')); await assert.rejects(api.getMatch('a'));
+    assert.equal(requests.length, 2);
+    handler = config => response(config, 1);
+    await Promise.all([api.registerTournamentStub({ providerId: 1 }), api.registerTournamentStub({ providerId: 1 })]);
+    assert.equal(requests.length, 4);
+    for (const options of [{ cache: { ttlMs: 0 } }, { cache: { maxEntries: 0 } }, { cache: { maxEntries: 1.5 } }]) assert.throws(() => client(options));
+});
+
+test('deduplication shares GET work and isolates subscriber cancellation and response mutation', async () => {
+    let release;
+    handler = config => new Promise(resolve => { release = () => resolve(response(config, { metadata: { matchId: 'a' } })); });
+    const api = client({ deduplicate: true });
+    const controller = new AbortController();
+    const canceled = api.getMatch('a', { signal: controller.signal });
+    const second = api.getMatch('a');
+    const third = api.getMatch('a');
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(requests.length, 1);
+    controller.abort();
+    await assert.rejects(canceled, { code: 'ERR_CANCELED' });
+    assert.equal(requests[0].signal.aborted, false);
+    release();
+    const [a, b] = await Promise.all([second, third]);
+    a.metadata.matchId = 'mutated'; assert.equal(b.metadata.matchId, 'a');
+    handler = config => response(config, {});
+    await api.getMatch('a');
+    assert.equal(requests.length, 2); // No cache enabled.
+});
+
+test('canceling every subscriber aborts shared transport and permits a fresh request', async () => {
+    handler = config => new Promise((resolve, reject) => {
+        config.signal.addEventListener('abort', () => reject(new axios.CanceledError()), { once: true });
+    });
+    const api = client({ deduplicate: true, cache: true });
+    const a = new AbortController(); const b = new AbortController();
+    const first = api.getMatch('a', { signal: a.signal });
+    const second = api.getMatch('a', { signal: b.signal });
+    await new Promise(resolve => setImmediate(resolve));
+    a.abort(); b.abort();
+    await Promise.all([assert.rejects(first, { code: 'ERR_CANCELED' }), assert.rejects(second, { code: 'ERR_CANCELED' })]);
+    assert.equal(requests[0].signal.aborted, true);
+    handler = config => response(config, { ok: true });
+    assert.deepEqual(await api.getMatch('a'), { ok: true });
+    assert.equal(requests.length, 2);
+});
+
+test('cache entries isolate authentication mode and evict the least recently used response', async () => {
+    const { RiotTransport } = require('../dist/transport');
+    const transport = new RiotTransport('SECRET', { accessToken: 'OAUTH_SECRET', cache: true, rateLimits: [] });
+    const config = { url: 'https://europe.api.riotgames.com/riot/account/v1/accounts/me', method: 'GET' };
+    handler = config => response(config, { mode: config.headers.Authorization ? 'rso' : 'key' });
+    for (let i = 0; i < 2; i++) {
+        assert.equal((await transport.request(config, true)).data.mode, 'rso');
+        assert.equal((await transport.request(config, false)).data.mode, 'key');
+    }
+    assert.equal(requests.length, 2);
+    await assert.rejects(transport.request({ ...config, params: { api_key: undefined } }, true), /Credentials/);
+    await assert.rejects(new RiotTransport('', { cache: true }).request(config), /apiKey/);
+    requests.length = 0;
+    const api = client({ cache: { maxEntries: 2 } });
+    await api.getMatch('a'); await api.getMatch('b'); await api.getMatch('a');
+    await api.getMatch('c'); await api.getMatch('a'); await api.getMatch('b');
+    assert.equal(requests.length, 4);
+});
+
+test('cache bypass requests share only with other bypass callers', async () => {
+    const releases = [];
+    handler = config => new Promise(resolve => releases.push(() => resolve(response(config, { version: releases.length }))));
+    const api = client({ cache: true, deduplicate: true });
+    const bypass = api.getMatch('a', { cache: false });
+    const bypassAgain = api.getMatch('a', { cache: false });
+    const normal = api.getMatch('a');
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(requests.length, 1);
+    releases[0]();
+    await Promise.all([bypass, bypassAgain]);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(requests.length, 2);
+    releases[1]();
+    await normal;
+    await api.getMatch('a');
+    assert.equal(requests.length, 2);
+});

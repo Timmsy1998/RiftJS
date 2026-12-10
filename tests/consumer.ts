@@ -7,7 +7,7 @@ const matches: Promise<string[]> = riot.getMatchIdsByPuuid('puuid', options);
 const score: Promise<number> = riot.getChampionMasteryScoreByPuuid('puuid');
 const provider: Promise<number> = riot.registerTournamentStubProvider({ region: 'EUW', url: 'https://example.com/callback' });
 const body: TournamentCodeParameters = { teamSize: 5, mapType: 'SUMMONERS_RIFT', pickType: 'TOURNAMENT_DRAFT', spectatorType: 'ALL' };
-const codes: Promise<string[]> = riot.createTournamentCodes(body, 1, undefined, options);
+const codes: Promise<string[]> = riot.createTournamentCodes(body, 1, undefined, { region: options.region });
 const updated: Promise<void> = riot.updateTournamentCode('code', { allowedParticipants: ['puuid'] });
 const id: RiotEndpointId = 'match-v5.getMatch';
 const typed = riot.callEndpoint<{ metadata: { matchId: string } }>(id, { matchId: 'NA1_123' });
@@ -35,3 +35,36 @@ riot.createTournamentCodes({ ...body, teamSize: 6 }, 1);
 riot.callEndpoint('unrecognized');
 // @ts-expect-error Credentials are private.
 riot.apiKey;
+
+riot.getMatch('id').then(match => {
+    const id: string = match.metadata.matchId;
+    const champion: string = match.info.participants[0].championName;
+    // @ts-expect-error Unknown response fields are rejected.
+    match.info.nonexistent;
+    return [id, champion];
+});
+riot.getMatchById('id').then(match => { const id: string = match.metadata.matchId; return id; });
+riot.callEndpoint('summoner-v4.getByPUUID', { encryptedPUUID: 'puuid' }).then(s => {
+    const level: number = s.summonerLevel;
+    // @ts-expect-error Summoner responses do not have match metadata.
+    s.metadata;
+    return level;
+});
+riot.getTopChampionMasteriesByPuuid('puuid', { query: { count: 3 } });
+riot.getLeagueEntries('queue', 'tier', 'I', { query: { page: 2 } });
+// @ts-expect-error Query values have endpoint-specific types.
+riot.getMatchIdsByPuuid('puuid', { query: { count: '5' } });
+// @ts-expect-error Unsupported query options are rejected.
+riot.getMatchIdsByPuuid('puuid', { query: { page: 2 } });
+// @ts-expect-error Queryless endpoints reject filters.
+riot.getMatch('id', { query: { count: 5 } });
+// @ts-expect-error Generic dispatcher also checks query options.
+riot.callEndpoint('match-v5.getMatch', { matchId: 'id' }, { query: { page: 1 } });
+// @ts-expect-error Only supported match types are allowed.
+riot.iterateMatchIds('puuid', { query: { type: 'invalid' } });
+const stream: AsyncGenerator<import('../dist').MatchDTO> = riot.iterateMatches('puuid', {
+    pageSize: 50, maxMatches: 100, signal: AbortSignal.timeout(1000), query: { queue: 420 },
+});
+new RiotAPI({ apiKey: 'key', cache: { ttlMs: 1000, maxEntries: 20 }, deduplicate: true }).clearCache();
+new DataDragon().getChampions().then(champions => { const attack: number = champions.data.Aatrox.stats.attackdamage; return attack; });
+void stream;

@@ -5,9 +5,13 @@ import riotEndpoints from './endpoints/riot';
 import { completeEndpoints } from './endpoints/complete';
 import type { CompleteEndpointMethods } from './endpoints/complete-types';
 import { RiotAPIError, RiotTransport } from './transport';
-import type { RiotAPIOptions } from './types';
+import type { RiotAPIOptions, MatchHistoryOptions } from './types';
+import type { MatchDTO } from './responses';
+import { matchHistory } from './match-history';
 export * from './types';
-export type { CompleteEndpointMethods } from './endpoints/complete-types';
+export * from './responses';
+export * from './datadragon-types';
+export type { CompleteEndpointMethods, EndpointDispatcher } from './endpoints/complete-types';
 export { RIOT_ENDPOINTS } from './endpoints/complete';
 export type { RiotEndpointId } from './endpoints/complete';
 export { RiotAPIError } from './transport';
@@ -74,6 +78,21 @@ export class RiotAPI implements RiotEndpointMethods {
             })
         );
     }
+
+    /** Lazily fetch match IDs. Breaking the loop prevents subsequent page requests. */
+    iterateMatchIds(puuid: string, options: MatchHistoryOptions = {}): AsyncGenerator<string> {
+        return matchHistory(this, puuid, options);
+    }
+
+    /** Fetch each match only as the consumer advances. */
+    async *iterateMatches(puuid: string, options: MatchHistoryOptions = {}): AsyncGenerator<MatchDTO> {
+        for await (const matchId of this.iterateMatchIds(puuid, options)) {
+            yield await this.getMatch(matchId, { region: options.region, signal: options.signal, cache: options.cache });
+        }
+    }
+
+    /** Remove stored responses. In-flight requests may subsequently populate the cache. */
+    clearCache(): void { this.#client.clearCache(); }
 
     private _handleError = (error: unknown): Error => {
         if (error instanceof RiotAPIError) return error;

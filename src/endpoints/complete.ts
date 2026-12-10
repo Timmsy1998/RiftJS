@@ -1,5 +1,5 @@
 import catalog from './catalog.json';
-import type { CompleteEndpointMethods } from './complete-types';
+import type { CompleteEndpointMethods, EndpointDispatcher } from './complete-types';
 import type { EndpointOptions, RegionCode, RegionMap } from '../types';
 import { RiotTransport } from '../transport';
 
@@ -41,7 +41,7 @@ const validateBody = (operation: string, body: unknown, query: EndpointOptions['
 };
 
 export function completeEndpoints(client: RiotTransport, defaultRegion: RegionCode, regionMap: RegionMap): CompleteEndpointMethods & {
-    callEndpoint<T = Record<string, unknown>>(id: RiotEndpointId, params?: Record<string, string | number>, options?: EndpointOptions & { body?: unknown }): Promise<T>;
+    callEndpoint: EndpointDispatcher;
 } {
     const callEndpoint = async <T>(id: RiotEndpointId, params: Record<string, string | number> = {}, options: EndpointOptions & { body?: unknown } = {}): Promise<T> => {
         const endpoint = RIOT_ENDPOINTS.find(e => e.id === id);
@@ -67,7 +67,7 @@ export function completeEndpoints(client: RiotTransport, defaultRegion: RegionCo
             if (query?.start !== undefined) integer(query.start, 'start', 0);
         }
         if (endpoint.method !== 'GET') validateBody(operation, options.body, query);
-        const response = await client.request<T>({ method: endpoint.method, url: path, baseURL: `https://${host}`, params: query, data: options.body, signal: options.signal }, endpoint.rso, endpoint.id);
+        const response = await client.request<T>({ method: endpoint.method, url: path, baseURL: `https://${host}`, params: query, data: options.body, signal: options.signal, cache: options.cache }, endpoint.rso, endpoint.id);
         return response.data;
     };
     const methods: Record<string, unknown> = { callEndpoint };

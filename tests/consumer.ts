@@ -125,3 +125,30 @@ mock.importMatches('player', { priority: -1, onMatch() {}, onProgress: event => 
     progress.saved = total;
 } });
 void [pinnedDragon, patchVersion];
+
+import { getRiotErrorKind, isRiotAPIError, isNotFoundError, isRateLimitError, isAuthenticationError, isRetryableError, syncMatches } from '../dist';
+import type { MatchSyncCheckpoint, ChampionSummary, ItemSummary, Rune, RunePath, SummonerSpell, RiotErrorKind } from '../dist';
+const caught: unknown = new Error('example');
+const kind: RiotErrorKind = getRiotErrorKind(caught);
+if (isRiotAPIError(caught)) { const code: string | undefined = caught.code; void code; }
+if (isNotFoundError(caught)) { const status: 404 = caught.status; void status; }
+if (isRateLimitError(caught)) { const status: 429 = caught.status; void status; }
+if (isAuthenticationError(caught)) { const status: 401 | 403 = caught.status; void status; }
+if (isRetryableError(caught)) { const status: 429 | 500 | 502 | 503 | 504 = caught.status; void status; }
+const sync: Promise<MatchSyncCheckpoint> = mock.syncMatches('player', {
+    query: { startTime: 100, queue: 420 }, overlapSeconds: 300, endTime: 200,
+    onMatch: async (match, id) => { const typed: MatchDTO = match; void [typed, id]; },
+    onCheckpoint: cp => { const watermark: number | null = cp.syncedThrough; void watermark; },
+});
+syncMatches(mock, 'player', { region: 'EUROPE', onMatch() {} });
+const dragon = new DataDragon('16.1.1');
+const champion: Promise<ChampionSummary | undefined> = dragon.findChampion(266, { mode: 'classic', priority: 2 });
+const item: Promise<ItemSummary | undefined> = dragon.findItem('1001');
+const spell: Promise<SummonerSpell | undefined> = dragon.findSummonerSpell(4);
+const rune: Promise<Rune | undefined> = dragon.findRune(8005);
+const runePath: Promise<RunePath | undefined> = dragon.findRunePath(8000);
+// @ts-expect-error Sync owns pagination and the pinned window end.
+mock.syncMatches('player', { query: { endTime: 123 }, onMatch() {} });
+// @ts-expect-error IDs must be numbers or numeric strings.
+dragon.findItem({ id: 1001 });
+void [kind, sync, champion, item, spell, rune, runePath];

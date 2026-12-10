@@ -8,6 +8,7 @@ import type { RiotAPIOptions, MatchHistoryOptions, DataDragonOptions, DataDragon
 import type { MatchDTO } from './responses';
 import { matchHistory } from './match-history';
 import { resolveDataDragonVersion } from './patch';
+import type { ChampionSummary, ItemSummary, SummonerSpell, Rune, RunePath, DataDragonContentOptions } from './datadragon-types';
 export { resolveDataDragonVersion } from './patch';
 export * from './types';
 export * from './responses';
@@ -23,7 +24,10 @@ import type { MatchImportOptions, MatchImportCheckpoint } from './match-import';
 export type { CompleteEndpointMethods, EndpointDispatcher } from './endpoints/complete-types';
 export { RIOT_ENDPOINTS } from './endpoints/complete';
 export type { RiotEndpointId } from './endpoints/complete';
-export { RiotAPIError } from './transport';
+export * from './errors';
+export * from './match-sync';
+import { syncMatches } from './match-sync';
+import type { MatchSyncOptions, MatchSyncCheckpoint } from './match-sync';
 import type { DataDragonEndpointMethods, RegionCode, RiotEndpointMethods } from './types';
 
 import { regionMap } from './regions';
@@ -87,6 +91,11 @@ export class RiotAPI implements RiotEndpointMethods {
         return importMatches(this, puuid, { ...options, region: options.region ?? options.checkpoint?.region ?? this.region });
     }
 
+    /** Import a pinned incremental window, resuming unfinished work before advancing. */
+    syncMatches(puuid: string, options: MatchSyncOptions): Promise<MatchSyncCheckpoint> {
+        return syncMatches(this, puuid, { ...options, region: options.region ?? options.checkpoint?.region ?? this.region });
+    }
+
     /** Remove stored responses. In-flight requests may subsequently populate the cache. */
     clearCache(): void | Promise<void> { return this.#client.clearCache(); }
 
@@ -130,6 +139,44 @@ export class DataDragon implements DataDragonEndpointMethods {
     /** Create a pinned client with this locale and transport configuration, leaving this client unchanged. */
     async forMatch(match: { info: { gameVersion: string } }, options: DataDragonRequestOptions = {}): Promise<DataDragon> {
         return new DataDragon(await this.getVersionForGame(match.info.gameVersion, options), this.locale, this.#options);
+    }
+
+    /** Numeric match IDs resolve against this client's version and locale. Missing IDs return undefined. */
+    async findChampion(id: number | string, options: DataDragonContentOptions = {}): Promise<ChampionSummary | undefined> {
+        const key = this.lookupId(id);
+        return Object.values((await this.getChampions(options)).data).find(champion => champion.key === key);
+    }
+
+    async findItem(id: number | string, options: DataDragonRequestOptions = {}): Promise<ItemSummary | undefined> {
+        const key = this.lookupId(id);
+        return Object.entries((await this.getItems(options)).data).find(([id]) => id === key)?.[1];
+    }
+
+    async findSummonerSpell(id: number | string, options: DataDragonRequestOptions = {}): Promise<SummonerSpell | undefined> {
+        const key = this.lookupId(id);
+        return Object.values((await this.getSummonerSpells(options)).data).find(spell => spell.key === key);
+    }
+
+    async findRune(id: number | string, options: DataDragonRequestOptions = {}): Promise<Rune | undefined> {
+        const key = this.lookupId(id);
+        for (const path of await this.getRunes(options)) {
+            for (const slot of path.slots) {
+                const rune = slot.runes.find(rune => String(rune.id) === key);
+                if (rune) return rune;
+            }
+        }
+        return undefined;
+    }
+
+    async findRunePath(id: number | string, options: DataDragonRequestOptions = {}): Promise<RunePath | undefined> {
+        const key = this.lookupId(id);
+        return (await this.getRunes(options)).find(path => String(path.id) === key);
+    }
+
+    private lookupId(id: number | string): string {
+        const value = typeof id === 'string' && /^\d+$/.test(id) ? Number(id) : id;
+        if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) throw new Error('Invalid Data Dragon numeric ID');
+        return String(value);
     }
 
     private async resolveBaseURL(options: DataDragonRequestOptions = {}): Promise<string> {

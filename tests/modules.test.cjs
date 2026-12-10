@@ -9,7 +9,12 @@ test('ES module and CommonJS consumers share constructors, errors and endpoint c
     const cjs = require('@timmsy/riftjs');
     const esm = await import('@timmsy/riftjs');
     assert.equal(esm.default, cjs);
-    for (const key of ['RiotAPI', 'DataDragon', 'RiotAPIError', 'RIOT_ENDPOINTS']) assert.equal(esm[key], cjs[key]);
+    for (const key of ['RiotAPI', 'DataDragon', 'RiotAPIError', 'RIOT_ENDPOINTS', 'syncMatches',
+        'isRiotAPIError', 'getRiotErrorKind', 'isAuthenticationError', 'isNotFoundError',
+        'isRateLimitError', 'isUpstreamError', 'isRetryableError']) {
+        assert.ok(cjs[key], `Missing CommonJS export: ${key}`);
+        assert.equal(esm[key], cjs[key], `Mismatched ESM export: ${key}`);
+    }
     const api = new esm.RiotAPI({ apiKey: 'test', loadEnv: false });
     for (const endpoint of esm.RIOT_ENDPOINTS) assert.equal(typeof api[endpoint.name], 'function');
     assert.ok(new esm.RiotAPIError('test') instanceof cjs.RiotAPIError);

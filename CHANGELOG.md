@@ -2,6 +2,12 @@
 
 ## 4.0.0 — unreleased
 
+- Add resumable match imports with JSON checkpoints, pinned history windows, bounded detail workers, serialized persistence callbacks, and at-least-once recovery.
+- Add opt-in runtime response validation generated from SDK types, typed standalone assertions, and sanitized validation issues.
+- Add offline endpoint mocks, request recording, and account/summoner/match fixtures through the ESM/CommonJS `@timmsy/riftjs/testing` entrypoint.
+- Support synchronous/asynchronous shared cache adapters with credential-scoped opaque keys, bounded memory storage, scoped clearing, and sanitized adapter errors.
+- Give Data Dragon configurable timeouts, retries, cancellation, caching, deduplication, validation, and request events.
+
 - Expand typed Data Dragon support with champion details, summoner spells, runes, profile icons, maps, versions, languages, realms, mode-specific content, and validated image URLs. Share initial version discovery and honor subsequent version/locale changes.
 - Add typed request lifecycle, queue, retry, cache, deduplication, and rate-limit hooks, plus detached rate-counter snapshots. Keep credentials and player data out of events and isolate hook failures.
 - Compare live reference parameter signatures and response models with a reviewed 2026-12-10 snapshot. Report family additions/removals, per-family failures, before/after values, JSON output, and distinct drift/incomplete exit codes.

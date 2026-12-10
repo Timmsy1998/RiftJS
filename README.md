@@ -93,7 +93,7 @@ const limits = riot.getRateLimitState(); // Detached per-host counter snapshot
 
 `onEvent` receives typed lifecycle, queue, attempt, retry, rate-limit wait/update, cache-hit, and deduplication events. Every logical request has a client-local `requestId` and a start followed by completion or error, including cache hits and shared subscribers. Network events belong to the initial request when work is shared. `request:queued` measures time until acquiring the host queue; completion durations include queueing and waiting. Timestamps and rate-limit reset times are epoch milliseconds. Events contain host, catalog endpoint ID, and method, without URLs, player identifiers, credentials, headers, or payloads. Hooks run synchronously when emitted; returned promises are not awaited and hook failures do not affect requests. Keep callbacks fast.
 
-`getRateLimitState()` exposes learned application/method windows and configured local caps after a host has been used: host, scope, limit, interval, count, and reset time. Expired windows report zero usage; 429 cooldowns are surfaced through wait/retry events rather than this counter snapshot. Diagnostics cover the Riot transport; Data Dragon uses its own transport.
+`getRateLimitState()` exposes learned application/method windows and configured local caps after a host has been used: host, scope, limit, interval, count, and reset time. Expired windows report zero usage; 429 cooldowns are surfaced through wait/retry events rather than this counter snapshot. Riot and Data Dragon clients expose the same event format; Data Dragon endpoint IDs start with `datadragon.`. Rate counter snapshots are available on Riot clients.
 
 Credentials live in JavaScript private fields and are sent only in authentication headers to allowlisted HTTPS Riot hosts. Redirects are disabled, requests have finite timeouts and size caps, path parameters are encoded, and credentials in query parameters are rejected. Errors omit raw Axios config, request/response objects, and upstream messages that could expose credentials.
 
@@ -122,7 +122,7 @@ const match = await riot.callEndpoint('match-v5.getMatch', {
 
 Named methods, convenience methods, and the dispatcher return nested DTOs inferred from the endpoint. Data Dragon responses are typed too. Import `MatchDTO`, `AccountDTO`, `SummonerDTO`, or the family-prefixed DTOs when annotating your own functions. `RiotEndpointResponses` and `RiotEndpointQueries` map catalog IDs to response and query types.
 
-Types follow Riot's reference checked on 2026-12-10. Fields that vary by game mode or patch, including most participant statistics and timeline event details, are optional. Types do not validate responses at runtime. Explicit `callEndpoint<MyResponse>(...)` arguments remain supported as caller assertions.
+Types follow Riot's reference checked on 2026-12-10. Fields that vary by game mode or patch, including most participant statistics and timeline event details, are optional. Runtime validation is opt-in with `validateResponses: true`. Explicit `callEndpoint<MyResponse>(...)` arguments remain supported as caller assertions.
 
 ## Stream match history
 
@@ -157,9 +157,9 @@ await riot.getMatch('EUW1_1234567890', { cache: false });
 riot.clearCache();
 ```
 
-Both options default to disabled and work independently. `cache: true` uses the defaults shown above. Successful HTTP 200 GET responses are cached per client, URL, query, and authentication mode, with expiry and least-recently-used eviction. Errors and mutations are never cached. `deduplicate: true` shares concurrent identical GET requests, including retries and rate-limit waits. Cancelling one caller leaves the other subscribers running; cancelling all subscribers aborts the underlying request.
+Both options default to disabled and work independently. `cache: true` uses the defaults shown above. Successful HTTP 200 GET responses are cached by URL, query, and authentication mode. The default memory adapter provides expiry and least-recently-used eviction. Errors and mutations are never cached. `deduplicate: true` shares concurrent identical GET requests, including retries and rate-limit waits. Cancelling one caller leaves the other subscribers running; cancelling all subscribers aborts the underlying request.
 
-Named and convenience Riot methods share this transport; Data Dragon uses its own transport. `cache: false` skips cache reads and writes for that request and shares only with other bypass requests when deduplication is enabled. It does not enable caching on a client configured without it. `clearCache()` removes stored responses; in-flight requests may subsequently repopulate it. Storage is in memory, scoped to the client, and does not coordinate across processes.
+Named and convenience Riot methods share a transport. Each Data Dragon client has a separate transport with the same request controls. `cache: false` skips cache reads and writes for that request and shares only with other bypass requests when deduplication is enabled. It does not enable caching on a client configured without it. `clearCache()` removes stored responses; in-flight requests may subsequently repopulate it. Storage defaults to client-local memory. Supply a shared adapter to reuse responses across clients or processes; request deduplication and rate-limit queues remain local to each client.
 
 ## Tournaments
 
@@ -213,9 +213,91 @@ The v3 convenience signatures remain available alongside the complete endpoint m
 
 Filters: `startTime`, `endTime` (epoch seconds), `queue`, `type`, `start`, `count`. Bulk ID pacing: `{ delayMs?, maxMatches? }`. Detail pacing: `{ pageDelayMs?, detailDelayMs?, maxMatches? }`. Delays default to 1250 ms, with the transport limiter also active. Use `maxMatches` to bound bulk work. Use new endpoint methods when you need `AbortSignal` or an explicit regional route.
 
+## Resumable imports
+
+```ts
+// Load your last saved JSON checkpoint, or leave undefined for a new import.
+const checkpoint = await loadCheckpoint();
+await riot.importMatches(puuid, {
+  checkpoint,
+  pageSize: 100,
+  maxMatches: 500, // per invocation; omit to import until history ends
+  concurrency: 3,
+  onMatch: async (match, matchId) => {
+    await database.upsertMatch(matchId, match);
+  },
+  onCheckpoint: async snapshot => {
+    await saveCheckpoint(snapshot);
+  },
+});
+```
+
+The checkpoint is JSON-serializable and records the player, region, filters, pending IDs, next page offset, and total acknowledged matches. A new import pins `endTime` to the current second unless supplied; keep the checkpoint to resume that time window. Start a new import for newer matches. Save each checkpoint atomically and keep only one importer active for a checkpoint. Checkpoints contain player identifiers, so store them privately.
+
+The importer saves page IDs before fetching details, waits for `onMatch` to persist each match, then saves its acknowledgement. Callbacks serialize in fetch-completion order. Fetch concurrency is bounded from 1 to 20 and still respects the transport's per-host queue. Failed fetches or callbacks stop new work, wait for active workers, and reject. Resume with the last successfully saved checkpoint. A crash or checkpoint failure after storing a match can replay that match: `onMatch` must be idempotent by match ID. This is at-least-once delivery, with no transaction spanning your database and checkpoint storage. Pagination assumes the pinned history remains stable; source deletions or reordering can still shift offsets.
+
+`query`, `region`, `signal`, `cache`, and `delayMs` are supported. Resumed filters, region, and page size must match the checkpoint; omit them to reuse the saved settings. `maxMatches` limits this invocation. The returned checkpoint has `done: true` only after the source is exhausted and all pending IDs are acknowledged.
+
+## Optional response validation
+
+```ts
+import { RiotAPI, validateResponse, ResponseValidationError } from '@timmsy/riftjs';
+
+const checked = new RiotAPI({ apiKey, validateResponses: true });
+try {
+  await checked.getMatch('EUW1_123');
+} catch (error) {
+  if (error instanceof ResponseValidationError) {
+    console.error(error.endpoint, error.issues); // paths and expected types, no payload values
+  }
+}
+validateResponse('match-v5.getMatch', untrustedMatch); // narrows unknown in TypeScript
+```
+
+Validation follows the SDK's response types for all catalog operations and Data Dragon JSON methods. Schemas regenerate from those types during builds. Required fields, nested arrays, map values, primitive types, and finite numbers are checked; optional and unknown fields are allowed. Opaque fields typed as `unknown` are unconstrained. Empty HTTP bodies are accepted for void responses. This validates structural compatibility, not game rules or every possible Riot field. Errors use `RESPONSE_VALIDATION`, include at most 20 issues, and never include response values or dictionary keys. Invalid network responses are rejected before caching; shared cache hits are also validated when enabled. Validation is off by default and is independent of caller-supplied dispatcher type assertions.
+
+## Shared cache adapters
+
+```ts
+import { MemoryCacheAdapter, RiotAPI } from '@timmsy/riftjs';
+
+const adapter = new MemoryCacheAdapter(2_000);
+const cache = { adapter, namespace: 'match-imports', ttlMs: 60_000 };
+const first = new RiotAPI({ apiKey, cache });
+const second = new RiotAPI({ apiKey, cache });
+await first.getMatch('EUW1_123');
+await second.getMatch('EUW1_123'); // shared cached response
+await first.clearCache(); // clears this service/credential/namespace partition
+```
+
+Implement `CacheAdapter` to connect Redis or another store. `get(key)` returns the payload or `undefined` for a miss; `null` is a cached value. `set(key, value, ttlMs)` must store the payload with the supplied expiry. `clear(namespace)` must remove only keys beginning with that exact namespace prefix. All three methods may be asynchronous. Await `clearCache()` for asynchronous adapters. Adapter failures reject with a sanitized `CACHE_ADAPTER_ERROR`; reads can be cancelled without waiting for the adapter. Cancellation does not undo an adapter operation already in progress.
+
+Keys use SHA-256 hashes scoped by service, API key, access token, and optional namespace, followed by a hash of authentication mode and canonical URL/query. They contain no raw credentials or identifiers. Clients must use the same credentials and namespace to share entries. Payloads still contain private data: secure the backing store and implement scoped clearing without a global flush. The default `MemoryCacheAdapter` clones values and manages its own capacity; custom adapters manage serialization, expiry, and capacity themselves. `maxEntries` configures only the default memory adapter. Shared storage does not coordinate request deduplication or rate limits between clients, and an entry uses the expiry chosen by its writer.
+
+## Offline testing utilities
+
+```ts
+import { createMockRiotAPI, createMatchFixture } from '@timmsy/riftjs/testing';
+
+const mock = createMockRiotAPI({
+  'match-v5.getMatchIdsByPUUID': ({ query }) =>
+    query.start === 0 ? ['EUW1_123'] : [],
+  'match-v5.getMatch': ({ params }) =>
+    createMatchFixture({ metadata: { matchId: params.matchId } }),
+}, { region: 'EUW1', validateResponses: true });
+
+for await (const match of mock.iterateMatches('test-player')) {
+  console.log(match.metadata.matchId);
+}
+console.log(mock.calls); // endpoint, decoded params, query, body, host, signal
+mock.resetCalls();
+```
+
+Mocks use the real endpoint routing and argument validation, iterators, and import helpers. Handlers are typed per endpoint, accept static responses or synchronous/asynchronous functions, and support abort signals. Missing handlers throw; there is no network fallback or API key requirement. `setHandler(endpoint, handler)` changes a response between calls. Call records and returned fixtures are detached copies. `createAccountFixture`, `createSummonerFixture`, and `createMatchFixture` provide minimal typed structural fixtures; match participant/team arrays start empty. Mocks do not simulate caching, deduplication, retries, or rate-limit scheduling. Use an HTTP test adapter when testing those transport behaviors. Both ESM and CommonJS support the testing subpath.
+
 ## Data Dragon and errors
 
-`new DataDragon(version?, locale?)` defaults to the latest version and `en_US`. Pin a version such as `16.1.1` when reproducibility matters. Concurrent initial calls share version discovery. Changing the public `version` or `locale` affects subsequent requests. Inputs are validated; fetches use 10-second timeouts and disable redirects.
+`new DataDragon(version?, locale?, options?)` defaults to the latest version and `en_US`. Pin a version such as `16.1.1` when reproducibility matters. Concurrent initial calls share version discovery. Changing the public `version` or `locale` affects subsequent requests. Inputs are validated; redirects are disabled. The third argument accepts `timeoutMs` (default 10 seconds), `maxRetries` (default 2, for 429 and retryable 5xx GETs), `maxRateLimitWaitMs`, `cache`, `deduplicate`, `validateResponses`, and `onEvent`. Caching defaults off; deduplication defaults on. Methods that make requests accept `{ signal, cache: false }`; champion and asset methods also accept `mode`. Cancelling one subscriber leaves other subscribers running. Asset URL helpers use request options only when discovering the latest version; they do not download assets.
 
 ```ts
 const dragon = new DataDragon();
@@ -247,7 +329,7 @@ try {
 }
 ```
 
-`RiotAPIError` optionally provides `status`, `code`, `retryAfterMs`, and `rateLimitType`. Cancellation uses `ERR_CANCELED`; an excessive rate wait uses `RATE_LIMIT_WAIT`. Input validation can throw ordinary `Error`. Data Dragon failures retain a readable message.
+`RiotAPIError` optionally provides `status`, `code`, `retryAfterMs`, and `rateLimitType`. Cancellation uses `ERR_CANCELED`; an excessive rate wait uses `RATE_LIMIT_WAIT`. Input validation can throw ordinary `Error`. Data Dragon requests use the same sanitized error class and cancellation codes.
 
 ## Maintenance and v4 migration
 

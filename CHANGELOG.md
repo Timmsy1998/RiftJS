@@ -2,6 +2,10 @@
 
 ## 4.0.0 — unreleased
 
+- Add status/code-based error classification and type guards with narrowed HTTP status types, including retry-status helpers.
+- Add incremental match sync with pinned resumable windows, overlap deduplication, durable checkpoints, and a completed watermark that advances only after acknowledgement.
+- Add typed Data Dragon ID lookups for champion summaries, items, summoner spells, individual runes, and rune paths using the client's selected patch and locale.
+
 - Add distributed rate-limit adapters and atomic Redis reservations, shared learned windows, and 429 cooldowns with credential/host isolation.
 - Add per-host queue bounds and integer request priorities with stable FIFO ties and cancellation cleanup.
 - Add immutable match-import progress events with fetched, acknowledged, resumed-total, pending, elapsed, and completion state.

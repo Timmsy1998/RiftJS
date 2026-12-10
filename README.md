@@ -344,6 +344,66 @@ resolveDataDragonVersion('16.24.123.456', ['16.24.2', '16.24.10']); // '16.24.10
 
 These helpers match the game's numeric major/minor patch and select its highest published Data Dragon build. They reject unavailable patches instead of silently choosing a different patch. Data Dragon builds can differ from client builds or arrive later; use `match.info.gameVersion`, rather than a marketing patch label. See [Riot's Data Dragon guidance](https://developer.riotgames.com/docs/lol#data-dragon). `getVersionForGame` and `forMatch` accept discovery request options, including cancellation, cache bypass, and priority. `forMatch` returns a new pinned client with the current locale and constructor transport options; the original client's version stays unchanged. The child has its own queue, in-flight deduplication, and default memory cache; an explicitly supplied cache adapter remains shared. Discovery options apply only to discovery; pass request options separately for later content calls.
 
+## Incremental match sync
+
+Use `syncMatches()` for repeated updates after an initial import. Each invocation pins an `endTime` in epoch seconds, resumes any unfinished window first, and advances `syncedThrough` only after that window is fully acknowledged. Subsequent windows start at the previous watermark minus `overlapSeconds` (default 300), respecting the original `query.startTime` floor.
+
+```ts
+let checkpoint = await loadSyncCheckpoint(); // MatchSyncCheckpoint | undefined
+checkpoint = await riot.syncMatches(puuid, {
+  checkpoint,
+  // Set query and overlapSeconds on the first invocation; omit them when resuming.
+  ...(checkpoint ? {} : { query: { startTime: initialTimestamp }, overlapSeconds: 300 }),
+  concurrency: 3,
+  onMatch: async (match, id) => { await database.upsertMatch(id, match); },
+  onCheckpoint: async next => { await saveSyncCheckpointAtomically(next); },
+});
+```
+
+Checkpoint IDs suppress repeated `onMatch` calls for overlap between adjacent completed windows and for acknowledged work in the active window. Overlap details are still fetched through the import pipeline. Late arrivals are picked up when they appear inside the overlap; this does not guarantee discovery of older delayed matches. Increase the overlap or perform a historical reconciliation when needed. Checkpoints retain IDs from the previous completed window and the current active window, so storage grows with the number of matches in those windows.
+
+`query` accepts `startTime`, `queue`, and `type`; sync owns pagination and `endTime`. The first invocation imports from `startTime` (or all available history if omitted). `endTime` defaults to now for a new window and cannot move backward. On resume, omit it to retain the pinned upper bound. Identity, filters, and overlap must match the checkpoint. `maxMatches` bounds acknowledged IDs for this invocation, including overlap duplicates; `active` remains present after a partial run. The returned state has no `active` window after completion. Request options, pacing, page size, and bounded concurrency follow `importMatches()`; sync uses its own checkpoint callback and does not expose import progress events.
+
+Persist snapshots atomically and allow only one active worker per sync checkpoint. Match persistence is at least once: if a match is stored but its checkpoint fails, it can be delivered again. Use an idempotent upsert. A failure never advances the completed watermark; a failed final checkpoint can be retried without reprocessing acknowledged details. Checkpoints contain private player identifiers and are detached copies safe for JSON storage. Import checkpoints and sync checkpoints are separate formats.
+
+## Data Dragon ID lookups
+
+Use numeric IDs from match participants to resolve typed static data. Each helper returns `undefined` when that ID is absent from the selected patch; invalid IDs throw before making a request. Numeric strings are accepted. Champion and summoner spell IDs are matched against Data Dragon's numeric `key`, while rune lookups search the nested rune slots.
+
+```ts
+const dragon = await new DataDragon(null, 'en_US', { cache: true }).forMatch(match);
+const champion = await dragon.findChampion(participant.championId);
+const item = await dragon.findItem(participant.item0); // Empty slot 0 returns undefined.
+const spell = await dragon.findSummonerSpell(participant.summoner1Id);
+const rune = await dragon.findRune(8005);
+const path = await dragon.findRunePath(8000);
+```
+
+Lookups use the client's current version and locale, including clients created with `forMatch()`. They accept cancellation, cache bypass, and priority options; `findChampion()` also supports `mode`. Collection requests use the existing cache and deduplication controls. Enable caching for repeated lookups. `findChampion()` returns the champion summary; use `getChampion(summary.id)` for full details. Rune paths and individual runes have separate helpers and return types.
+
+## Typed error helpers
+
+```ts
+import { getRiotErrorKind, isNotFoundError, isRateLimitError } from '@timmsy/riftjs';
+
+try {
+  await riot.getMatch(matchId);
+} catch (error: unknown) {
+  if (isNotFoundError(error)) {
+    // error is RiotHTTPError<404>
+  } else if (isRateLimitError(error)) {
+    console.log(error.retryAfterMs); // error is RiotHTTPError<429>
+  } else {
+    console.log(getRiotErrorKind(error));
+    throw error;
+  }
+}
+```
+
+`isRiotAPIError()` narrows caught values to SDK errors. `isAuthenticationError()` matches 401/403, `isNotFoundError()` matches 404, `isRateLimitError()` matches 429, and `isUpstreamError()` matches 500–599. A 403 can also indicate an unsupported path or insufficient permissions; it does not prove a key has expired. Helpers inspect status/code, following [Riot's response guidance](https://developer.riotgames.com/docs/portal#response-codes), and do not parse upstream error messages. Plain objects and ordinary errors are not treated as SDK errors.
+
+`getRiotErrorKind()` returns `authentication`, `not-found`, `rate-limit`, `upstream`, `canceled`, `timeout`, `request` (other 4xx), or `unknown`. Cancellation and timeout codes take precedence over HTTP status. `isRetryableError()` matches the transport's automatic GET retry statuses: 429, 500, 502, 503, and 504. It does not perform retries or establish that a write is safe to replay; timeouts and unknown errors return false. Preserve the existing bounded retries and `Retry-After` handling when adding application recovery.
+
 ## Data Dragon and errors
 
 `new DataDragon(version?, locale?, options?)` defaults to the latest version and `en_US`. Pin a version such as `16.1.1` when reproducibility matters. Concurrent initial calls share version discovery. Changing the public `version` or `locale` affects subsequent requests. Inputs are validated; redirects are disabled. The third argument accepts `timeoutMs` (default 10 seconds), `maxRetries` (default 2, for 429 and retryable 5xx GETs), `maxRateLimitWaitMs`, `cache`, `deduplicate`, `validateResponses`, and `onEvent`. Caching defaults off; deduplication defaults on. Methods that make requests accept `{ signal, cache: false, priority }`; champion and asset methods also accept `mode`. Cancelling one subscriber leaves other subscribers running. Asset URL helpers use request options only when discovering the latest version; they do not download assets.

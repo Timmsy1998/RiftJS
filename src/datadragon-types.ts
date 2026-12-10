@@ -1,3 +1,4 @@
+import type { DataDragonRequestOptions } from './types';
 /** Typed Data Dragon content, discovery responses and asset options. */
 export interface DataDragonImage { full: string; sprite: string; group: string; x: number; y: number; w: number; h: number }
 export interface ChampionStats {
@@ -53,5 +54,5 @@ export interface DataDragonRealm {
     css: string; profileiconmax: number; store: string | null;
 }
 /** Mode identifiers are case-sensitive (for example, classic). */
-export interface DataDragonContentOptions { mode?: string }
+export interface DataDragonContentOptions extends DataDragonRequestOptions { mode?: string }
 export type DataDragonAssetKind = 'champion' | 'item' | 'spell' | 'passive' | 'profileicon' | 'map' | 'sprite';

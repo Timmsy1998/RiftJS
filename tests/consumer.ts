@@ -85,3 +85,28 @@ new RiotAPI({ apiKey: 'key', onEvent: event => {
     // @ts-expect-error Telemetry omits request configuration.
     event.config;
 } }).getRateLimitState();
+
+import { MemoryCacheAdapter, validateResponse, ResponseValidationError } from '../dist';
+import type { CacheAdapter, MatchImportCheckpoint, MatchDTO, ResponseValidationIssue } from '../dist';
+import { createMockRiotAPI, createMatchFixture } from '@timmsy/riftjs/testing';
+const shared: CacheAdapter = new MemoryCacheAdapter(500);
+new RiotAPI({ apiKey: 'key', cache: { adapter: shared, namespace: 'app' }, validateResponses: true });
+const mock = createMockRiotAPI({
+    'match-v5.getMatchIdsByPUUID': request => { const count: number | undefined = request.query.count; void count; return ['id']; },
+    'match-v5.getMatch': request => createMatchFixture({ metadata: { matchId: request.params.matchId } }),
+});
+const checkpoint: Promise<MatchImportCheckpoint> = mock.importMatches('player', {
+    concurrency: 2,
+    onMatch: async (match, id) => { const typedMatch: MatchDTO = match; void [typedMatch, id]; },
+    onCheckpoint: async snapshot => { const json: string = JSON.stringify(snapshot); void json; },
+});
+const unknownResponse: unknown = {};
+validateResponse('match-v5.getMatch', unknownResponse);
+const validatedMatch: MatchDTO = unknownResponse;
+const issue: ResponseValidationIssue | undefined = new ResponseValidationError('endpoint', []).issues[0];
+new DataDragon(null, 'en_US', { cache: { adapter: shared }, timeoutMs: 1000, validateResponses: true }).getLanguages({ signal: AbortSignal.timeout(1000), cache: false });
+void [checkpoint, validatedMatch, issue];
+// @ts-expect-error Fixture handlers must match the endpoint response.
+createMockRiotAPI({ 'match-v5.getMatch': ['wrong'] });
+// @ts-expect-error Mock queries retain endpoint-specific types.
+createMockRiotAPI({ 'match-v5.getMatchIdsByPUUID': request => { const wrong: string = request.query.count; return [wrong]; } });

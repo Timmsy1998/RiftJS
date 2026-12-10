@@ -89,14 +89,14 @@ export interface RiotEndpointsFactoryArgs {
 export interface DataDragonEndpointMethods {
     getChampions(options?: DataDragonContentOptions): Promise<ChampionsResponse>;
     getChampion(id: string, options?: DataDragonContentOptions): Promise<ChampionDetailsResponse>;
-    getItems(): Promise<ItemsResponse>;
-    getSummonerSpells(): Promise<SummonerSpellsResponse>;
-    getRunes(): Promise<RunePath[]>;
-    getProfileIcons(): Promise<ProfileIconsResponse>;
-    getMaps(): Promise<MapsResponse>;
-    getVersions(): Promise<string[]>;
-    getLanguages(): Promise<string[]>;
-    getRealm(realm: string): Promise<DataDragonRealm>;
+    getItems(options?: DataDragonRequestOptions): Promise<ItemsResponse>;
+    getSummonerSpells(options?: DataDragonRequestOptions): Promise<SummonerSpellsResponse>;
+    getRunes(options?: DataDragonRequestOptions): Promise<RunePath[]>;
+    getProfileIcons(options?: DataDragonRequestOptions): Promise<ProfileIconsResponse>;
+    getMaps(options?: DataDragonRequestOptions): Promise<MapsResponse>;
+    getVersions(options?: DataDragonRequestOptions): Promise<string[]>;
+    getLanguages(options?: DataDragonRequestOptions): Promise<string[]>;
+    getRealm(realm: string, options?: DataDragonRequestOptions): Promise<DataDragonRealm>;
     getAssetUrl(kind: DataDragonAssetKind, filename: string, options?: DataDragonContentOptions): Promise<string>;
     getRuneIconUrl(path: string): string;
 }
@@ -104,10 +104,19 @@ export interface DataDragonEndpointMethods {
 export type RegionalRoute = 'AMERICAS' | 'EUROPE' | 'ASIA' | 'SEA';
 export type RoutingRegion = RegionCode | RegionalRoute;
 export interface RateLimitWindow { limit: number; intervalMs: number }
+/** Adapter keys are opaque, credential-scoped and prefixed with the namespace passed to clear. */
+export interface CacheAdapter {
+    get(key: string): unknown | Promise<unknown>;
+    set(key: string, value: unknown, ttlMs: number): void | Promise<void>;
+    clear(namespace: string): void | Promise<void>;
+}
 export interface CacheOptions {
+    adapter?: CacheAdapter;
+    /** Additional partition within the credential scope. Defaults to default. */
+    namespace?: string;
     /** Successful GET response lifetime. Defaults to 30 seconds. */
     ttlMs?: number;
-    /** Maximum cached responses per client. Defaults to 1000. */
+    /** Maximum responses in the default memory adapter. Custom adapters manage their own capacity. Defaults to 1000. */
     maxEntries?: number;
 }
 export interface MatchHistoryOptions extends EndpointOptions<MatchlistOptions> {
@@ -154,7 +163,9 @@ export interface RiotAPIOptions {
     region?: RegionCode;
     /** OAuth bearer token obtained through your approved Riot Sign On integration. */
     accessToken?: string;
-    /** In-memory cache; disabled by default. */
+    /** Validate successful responses against the SDK types; disabled by default. */
+    validateResponses?: boolean;
+    /** Response cache; disabled by default. */
     cache?: boolean | CacheOptions;
     /** Share concurrent identical GETs; disabled by default. */
     deduplicate?: boolean;
@@ -164,6 +175,9 @@ export interface RiotAPIOptions {
     /** Local caps supplement limits learned from Riot response headers. */
     rateLimits?: RateLimitWindow[];
 }
+export type DataDragonOptions = Pick<RiotAPIOptions, 'cache' | 'deduplicate' | 'timeoutMs' | 'maxRetries' | 'maxRateLimitWaitMs' | 'onEvent' | 'validateResponses'>;
+export interface DataDragonRequestOptions { signal?: AbortSignal; cache?: boolean }
+
 export interface EndpointOptions<Query = Record<string, string | number | boolean | undefined>> {
     region?: RoutingRegion;
     query?: Query;

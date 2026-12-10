@@ -1,41 +1,28 @@
-import axios from 'axios';
 import { config as loadEnv } from 'dotenv';
 import dataDragonEndpoints from './endpoints/datadragon';
 import riotEndpoints from './endpoints/riot';
 import { completeEndpoints } from './endpoints/complete';
 import type { CompleteEndpointMethods } from './endpoints/complete-types';
 import { RiotAPIError, RiotTransport } from './transport';
-import type { RiotAPIOptions, MatchHistoryOptions } from './types';
+import type { RiotAPIOptions, MatchHistoryOptions, DataDragonOptions, DataDragonRequestOptions } from './types';
 import type { MatchDTO } from './responses';
 import { matchHistory } from './match-history';
 export * from './types';
 export * from './responses';
 export * from './datadragon-types';
+export { MemoryCacheAdapter } from './cache';
+export { ResponseValidationError, validateResponse } from './validation';
+export type { ResponseValidationIssue } from './validation';
+export * from './match-import';
+import { importMatches } from './match-import';
+import type { MatchImportOptions, MatchImportCheckpoint } from './match-import';
 export type { CompleteEndpointMethods, EndpointDispatcher } from './endpoints/complete-types';
 export { RIOT_ENDPOINTS } from './endpoints/complete';
 export type { RiotEndpointId } from './endpoints/complete';
 export { RiotAPIError } from './transport';
-import type { DataDragonEndpointMethods, RegionCode, RegionMap, RiotEndpointMethods } from './types';
+import type { DataDragonEndpointMethods, RegionCode, RiotEndpointMethods } from './types';
 
-const regionMap: RegionMap = {
-    BR1: { platform: 'br1.api.riotgames.com', shard: 'americas.api.riotgames.com' },
-    EUN1: { platform: 'eun1.api.riotgames.com', shard: 'europe.api.riotgames.com' },
-    EUW1: { platform: 'euw1.api.riotgames.com', shard: 'europe.api.riotgames.com' },
-    JP1: { platform: 'jp1.api.riotgames.com', shard: 'asia.api.riotgames.com' },
-    KR: { platform: 'kr.api.riotgames.com', shard: 'asia.api.riotgames.com' },
-    LA1: { platform: 'la1.api.riotgames.com', shard: 'americas.api.riotgames.com' },
-    LA2: { platform: 'la2.api.riotgames.com', shard: 'americas.api.riotgames.com' },
-    ME1: { platform: 'me1.api.riotgames.com', shard: 'europe.api.riotgames.com' },
-    NA1: { platform: 'na1.api.riotgames.com', shard: 'americas.api.riotgames.com' },
-    OC1: { platform: 'oc1.api.riotgames.com', shard: 'sea.api.riotgames.com' },
-    TR1: { platform: 'tr1.api.riotgames.com', shard: 'europe.api.riotgames.com' },
-    RU: { platform: 'ru.api.riotgames.com', shard: 'europe.api.riotgames.com' },
-    PH2: { platform: 'sg2.api.riotgames.com', shard: 'sea.api.riotgames.com' },
-    SG2: { platform: 'sg2.api.riotgames.com', shard: 'sea.api.riotgames.com' },
-    TH2: { platform: 'sg2.api.riotgames.com', shard: 'sea.api.riotgames.com' },
-    TW2: { platform: 'tw2.api.riotgames.com', shard: 'sea.api.riotgames.com' },
-    VN2: { platform: 'vn2.api.riotgames.com', shard: 'sea.api.riotgames.com' },
-};
+import { regionMap } from './regions';
 
 const parseRegion = (region: string): RegionCode => {
     // Maintainer note (Timmsy): fail fast on bad region input so routing bugs are obvious immediately.
@@ -91,8 +78,13 @@ export class RiotAPI implements RiotEndpointMethods {
         }
     }
 
+    /** Persist matches and save acknowledgement checkpoints for later resumption. */
+    importMatches(puuid: string, options: MatchImportOptions): Promise<MatchImportCheckpoint> {
+        return importMatches(this, puuid, { ...options, region: options.region ?? options.checkpoint?.region ?? this.region });
+    }
+
     /** Remove stored responses. In-flight requests may subsequently populate the cache. */
-    clearCache(): void { this.#client.clearCache(); }
+    clearCache(): void | Promise<void> { return this.#client.clearCache(); }
 
     /** Current local, application and method counters for hosts used by this client. */
     getRateLimitState(): import('./types').RiotRateLimitState[] { return this.#client.getRateLimitState(); }
@@ -108,35 +100,29 @@ export interface RiotAPI extends CompleteEndpointMethods {}
 export class DataDragon implements DataDragonEndpointMethods {
     public version: string | null;
     public locale: string;
-    private baseURLPromise: Promise<string> | null;
+    #client: RiotTransport;
 
     public getChampions!: DataDragonEndpointMethods['getChampions'];
     public getItems!: DataDragonEndpointMethods['getItems'];
 
-    constructor(version: string | null = null, locale = 'en_US') {
+    constructor(version: string | null = null, locale = 'en_US', options: DataDragonOptions = {}) {
         if (version !== null && !/^\d+\.\d+\.\d+$/.test(version)) throw new Error('Invalid Data Dragon version');
         if (!/^[a-z]{2}_[A-Z]{2}$/.test(locale)) throw new Error('Invalid Data Dragon locale');
         this.version = version;
         this.locale = locale;
-        this.baseURLPromise = null;
-
-        Object.assign(this, dataDragonEndpoints(() => this.resolveBaseURL()));
+        this.#client = new RiotTransport('', { ...options, deduplicate: options.deduplicate ?? true, rateLimits: [] }, 'datadragon');
+        Object.assign(this, dataDragonEndpoints(options => this.resolveBaseURL(options), this.#client));
     }
 
-    private async resolveBaseURL(): Promise<string> {
+    clearCache(): void | Promise<void> { return this.#client.clearCache(); }
+
+    private async resolveBaseURL(options: DataDragonRequestOptions = {}): Promise<string> {
         if (this.version !== null && !/^\d+\.\d+\.\d+$/.test(this.version)) throw new Error('Invalid Data Dragon version');
         if (!/^[a-z]{2}_[A-Z]{2}$/.test(this.locale)) throw new Error('Invalid Data Dragon locale');
         if (!this.version) {
-            if (!this.baseURLPromise) {
-                const pending = axios.get<string[]>('https://ddragon.leagueoflegends.com/api/versions.json', { timeout: 10000, maxRedirects: 0 }).then(response => {
-                    const latest = Array.isArray(response.data) ? response.data[0] : null;
-                    if (typeof latest !== 'string' || !/^\d+\.\d+\.\d+$/.test(latest)) throw new Error('Could not resolve latest Data Dragon version');
-                    return latest;
-                });
-                this.baseURLPromise = pending;
-                void pending.finally(() => { if (this.baseURLPromise === pending) this.baseURLPromise = null; }).catch(() => {});
-            }
-            const latest = await this.baseURLPromise;
+            const response = await this.#client.request<string[]>({ url: 'https://ddragon.leagueoflegends.com/api/versions.json', ...options, method: 'GET' }, false, 'datadragon.getVersions');
+            const latest = Array.isArray(response.data) ? response.data[0] : null;
+            if (typeof latest !== 'string' || !/^\d+\.\d+\.\d+$/.test(latest)) throw new Error('Could not resolve latest Data Dragon version');
             if (this.version === null) this.version = latest;
         }
         // Validate again after asynchronous discovery: public configuration may have changed.

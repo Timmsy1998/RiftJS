@@ -40,7 +40,7 @@ const validateBody = (operation: string, body: unknown, query: EndpointOptions['
     }
 };
 
-export function completeEndpoints(client: RiotTransport, defaultRegion: RegionCode, regionMap: RegionMap): CompleteEndpointMethods & {
+export function completeEndpoints(client: Pick<RiotTransport, 'request'>, defaultRegion: RegionCode, regionMap: RegionMap): CompleteEndpointMethods & {
     callEndpoint: EndpointDispatcher;
 } {
     const callEndpoint = async <T>(id: RiotEndpointId, params: Record<string, string | number> = {}, options: EndpointOptions & { body?: unknown } = {}): Promise<T> => {

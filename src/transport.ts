@@ -3,18 +3,12 @@ import type { AxiosRequestConfig, AxiosResponse, RawAxiosHeaders } from 'axios';
 import catalog from './endpoints/catalog.json';
 import type { RateLimitWindow, RiotAPIOptions, RiotRequestContext, RiotRequestEvent, RiotRateLimitState } from './types';
 
-/** Deliberately excludes Axios config, headers, request and response bodies. */
-export class RiotAPIError extends Error {
-    readonly status?: number;
-    readonly code?: string;
-    readonly retryAfterMs?: number;
-    readonly rateLimitType?: string;
-    constructor(message: string, details: { status?: number; code?: string; retryAfterMs?: number; rateLimitType?: string } = {}) {
-        super(message);
-        this.name = 'RiotAPIError';
-        Object.assign(this, details);
-    }
-}
+import { RiotAPIError } from './errors';
+export { RiotAPIError } from './errors';
+import { validateResponse } from './validation';
+import { createHash } from 'node:crypto';
+import { MemoryCacheAdapter } from './cache';
+import type { CacheAdapter } from './types';
 
 type EventDetails<E = RiotRequestEvent> = E extends RiotRequestContext ? Omit<E, keyof RiotRequestContext> : never;
 type RequestConfig = AxiosRequestConfig & { cache?: boolean };
@@ -36,11 +30,14 @@ const pairs = (value: unknown): Array<[number, number]> => String(value ?? '').s
     return Number.isFinite(a) && a >= 0 && Number.isFinite(b) && b > 0 ? [[a, b] as [number, number]] : [];
 });
 
-/** One transport per key/process. Requests serialize per host so reservations cannot race. */
+/** One transport per client. Requests serialize per host so reservations cannot race. */
 export class RiotTransport {
     #client = axios.create({ timeout: 10000, maxRedirects: 0, maxContentLength: 32 * 1024 * 1024, maxBodyLength: 1024 * 1024 });
     #hosts = new Map<string, HostState>();
-    #cache = new Map<string, { expires: number; data: unknown }>();
+    #cache: CacheAdapter = new MemoryCacheAdapter();
+    #namespace = '';
+    #validate = false;
+    #dataDragon = false;
     #flights = new Map<string, Flight>();
     #cacheTtl = 0;
     #cacheMax = 1000;
@@ -53,7 +50,9 @@ export class RiotTransport {
     #retries: number;
     #maxWait: number;
     #limits: RateLimitWindow[];
-    constructor(key: string, options: RiotAPIOptions) {
+    constructor(key: string, options: RiotAPIOptions, service: 'riot' | 'datadragon' = 'riot') {
+        this.#dataDragon = service === 'datadragon';
+        this.#validate = options.validateResponses ?? false;
         this.#onEvent = options.onEvent;
         this.#deduplicate = options.deduplicate ?? false;
         if (options.cache) {
@@ -62,6 +61,9 @@ export class RiotTransport {
             this.#cacheMax = settings.maxEntries ?? 1000;
             if (!Number.isSafeInteger(this.#cacheMax) || this.#cacheMax < 1) throw new Error('cache maxEntries must be a positive integer');
         }
+        const settings = typeof options.cache === 'object' ? options.cache : {};
+        this.#cache = settings.adapter ?? new MemoryCacheAdapter(this.#cacheMax);
+        this.#namespace = createHash('sha256').update(JSON.stringify([service, settings.namespace ?? 'default', key.trim(), options.accessToken?.trim() ?? ''])).digest('hex') + ':';
         this.#key = key.trim();
         this.#token = options.accessToken?.trim();
         this.#timeout = positive(options.timeoutMs ?? 10000, 'timeoutMs');
@@ -77,7 +79,30 @@ export class RiotTransport {
     get<T>(url: string, config: RequestConfig = {}): Promise<AxiosResponse<T>> {
         return this.request<T>({ ...config, url, method: 'GET' });
     }
-    clearCache(): void { this.#cache.clear(); }
+    clearCache(): void | Promise<void> {
+        try {
+            const result = this.#cache.clear(this.#namespace);
+            if (result) return Promise.resolve(result).catch(() => { throw new RiotAPIError('Cache adapter failed', { code: 'CACHE_ADAPTER_ERROR' }); });
+        } catch { throw new RiotAPIError('Cache adapter failed', { code: 'CACHE_ADAPTER_ERROR' }); }
+    }
+    private allowedHost(host: string): boolean {
+        return this.#dataDragon ? host === 'ddragon.leagueoflegends.com' : /^(br1|eun1|euw1|jp1|kr|la1|la2|me1|na1|oc1|tr1|ru|sg2|tw2|vn2|americas|europe|asia|sea)\.api\.riotgames\.com$/.test(host);
+    }
+    private checkResponse(endpoint: string | undefined, value: unknown): void {
+        if (this.#validate && endpoint) validateResponse(endpoint, value);
+    }
+    private async cacheAction<T>(action: () => T | Promise<T>, signal?: AbortSignal): Promise<T> {
+        return new Promise<T>((resolve, reject) => {
+            const cancel = () => { signal?.removeEventListener('abort', cancel); reject(new RiotAPIError('Request canceled', { code: 'ERR_CANCELED' })); };
+            signal?.addEventListener('abort', cancel, { once: true });
+            if (signal?.aborted) { cancel(); return; }
+            Promise.resolve().then(action).then(value => {
+                signal?.removeEventListener('abort', cancel); resolve(value);
+            }, () => {
+                signal?.removeEventListener('abort', cancel); reject(new RiotAPIError('Cache adapter failed', { code: 'CACHE_ADAPTER_ERROR' }));
+            });
+        });
+    }
 
     /** A detached snapshot; counts reset lazily before the next attempt. */
     getRateLimitState(): RiotRateLimitState[] {
@@ -97,13 +122,14 @@ export class RiotTransport {
         const descriptor = catalog.find(e => e.id === endpoint) ?? catalog.find(e => e.method === config.method?.toUpperCase() && new RegExp('^' + e.path.replace(/\{[^}]+\}/g, '[^/]+') + '$').test(target?.pathname ?? ''));
         const context: RiotRequestContext = {
             requestId: ++this.#sequence, timestamp: Date.now(),
-            host: target && /^(br1|eun1|euw1|jp1|kr|la1|la2|me1|na1|oc1|tr1|ru|sg2|tw2|vn2|americas|europe|asia|sea)\.api\.riotgames\.com$/.test(target.hostname) ? target.hostname : 'invalid',
-            endpoint: descriptor?.id, method: descriptor?.method ?? 'UNKNOWN',
+            host: target && this.allowedHost(target.hostname) ? target.hostname : 'invalid',
+            endpoint: endpoint ?? descriptor?.id, method: descriptor?.method ?? config.method?.toUpperCase() ?? 'UNKNOWN',
         };
         const started = Date.now();
         this.emit(context, { type: 'request:start' });
         try {
-            const result = await this.dispatch<T>(config, rso, endpoint, context);
+            const result = await this.dispatch<T>(config, rso, endpoint ?? descriptor?.id, context);
+            this.checkResponse(context.endpoint, result.data);
             this.emit(context, { type: 'request:end', status: result.status, durationMs: Date.now() - started });
             return result;
         } catch (error) {
@@ -113,39 +139,35 @@ export class RiotTransport {
     }
     private async dispatch<T>(config: RequestConfig, rso: boolean, endpoint: string | undefined, context: RiotRequestContext): Promise<AxiosResponse<T>> {
         const target = new URL(config.url!, config.baseURL);
-        if (target.protocol !== 'https:' || !/^(br1|eun1|euw1|jp1|kr|la1|la2|me1|na1|oc1|tr1|ru|sg2|tw2|vn2|americas|europe|asia|sea)\.api\.riotgames\.com$/.test(target.hostname) || target.port || target.username || target.password) {
+        if (target.protocol !== 'https:' || !this.allowedHost(target.hostname) || target.port || target.username || target.password) {
             throw new RiotAPIError('Invalid Riot API host');
         }
-        if (rso && !this.#token) throw new RiotAPIError('accessToken is required for RSO endpoints');
-        if (!rso && !this.#key) throw new RiotAPIError('apiKey is required for this endpoint');
+        if (!this.#dataDragon && rso && !this.#token) throw new RiotAPIError('accessToken is required for RSO endpoints');
+        if (!this.#dataDragon && !rso && !this.#key) throw new RiotAPIError('apiKey is required for this endpoint');
         if ([...target.searchParams.keys(), ...Object.keys(config.params ?? {})].some(k => /api.?key|token|authorization/i.test(k))) throw new RiotAPIError('Credentials are not allowed in query parameters');
         if (config.signal?.aborted) throw new RiotAPIError('Request canceled', { code: 'ERR_CANCELED' });
-        if (config.method?.toUpperCase() !== 'GET' || (!this.#cacheTtl && !this.#deduplicate)) return this.execute<T>(config, rso, endpoint, context);
-        // Per-client storage isolates credentials. Sorted scalar query values make equivalent calls share a key.
+        if (config.method?.toUpperCase() !== 'GET' || (!this.#cacheTtl && !this.#deduplicate)) return this.validatedExecute<T>(config, rso, endpoint, context);
+        // Credential-scoped keys also isolate shared storage. Equivalent scalar queries share a key.
         const url = new URL(config.url!, config.baseURL);
         for (const [key, value] of Object.entries(config.params ?? {})) if (value !== undefined && value !== null) url.searchParams.set(key, String(value));
         url.searchParams.sort();
-        const key = `${rso ? 'rso' : 'key'}:${url.href}`;
+        const key = this.#namespace + createHash('sha256').update(`${rso ? 'rso' : 'key'}:${url.href}`).digest('hex');
         const useCache = !!this.#cacheTtl && config.cache !== false;
-        const cached = useCache ? this.#cache.get(key) : undefined;
-        if (cached && cached.expires > Date.now()) {
+        const cached = useCache ? await this.cacheAction(() => this.#cache.get(key), config.signal as AbortSignal | undefined) : undefined;
+        if (config.signal?.aborted) throw new RiotAPIError('Request canceled', { code: 'ERR_CANCELED' });
+        if (cached !== undefined) {
             this.emit(context, { type: 'cache:hit' });
-            this.#cache.delete(key); this.#cache.set(key, cached);
-            return { data: structuredClone(cached.data), status: 200, statusText: 'OK', headers: {}, config: { headers: new AxiosHeaders() } } as AxiosResponse<T>;
+            return { data: structuredClone(cached), status: 200, statusText: 'OK', headers: {}, config: { headers: new AxiosHeaders() } } as AxiosResponse<T>;
         }
-        if (cached) this.#cache.delete(key);
         // Bypass requests do not join cache-populating flights.
         const flightKey = `${key}:${useCache}`;
         let flight = this.#deduplicate ? this.#flights.get(flightKey) : undefined;
         if (flight) this.emit(context, { type: 'request:deduplicated' });
         if (!flight) {
             const controller = new AbortController();
-            flight = { controller, subscribers: 0, promise: this.execute<T>({ ...config, signal: controller.signal }, rso, endpoint, context).then(response => {
+            flight = { controller, subscribers: 0, promise: this.validatedExecute<T>({ ...config, signal: controller.signal }, rso, endpoint, context).then(async response => {
                 if (useCache && response.status === 200 && !controller.signal.aborted) {
-                    for (const [k, entry] of this.#cache) if (entry.expires <= Date.now()) this.#cache.delete(k);
-                    this.#cache.delete(key);
-                    while (this.#cache.size >= this.#cacheMax) this.#cache.delete(this.#cache.keys().next().value!);
-                    this.#cache.set(key, { expires: Date.now() + this.#cacheTtl, data: structuredClone(response.data) });
+                    await this.cacheAction(() => this.#cache.set(key, structuredClone(response.data), this.#cacheTtl));
                 }
                 return response;
             }) };
@@ -173,6 +195,12 @@ export class RiotTransport {
             if (signal?.aborted) { abort(); return; }
             shared.promise.then(response => { if (finish()) resolve({ ...response, data: structuredClone(response.data) }); }, error => { if (finish()) reject(error); });
         });
+    }
+
+    private async validatedExecute<T>(config: RequestConfig, rso: boolean, endpoint: string | undefined, context: RiotRequestContext): Promise<AxiosResponse<T>> {
+        const response = await this.execute<T>(config, rso, endpoint, context);
+        this.checkResponse(endpoint, response.data);
+        return response;
     }
 
     private async execute<T>(config: AxiosRequestConfig, rso: boolean, endpoint: string | undefined, context: RiotRequestContext): Promise<AxiosResponse<T>> {
@@ -222,7 +250,7 @@ export class RiotTransport {
                 try {
                     const response = await this.#client.request<T>({
                         ...config, timeout: this.#timeout, maxRedirects: 0,
-                        headers: {
+                        headers: this.#dataDragon ? {} : {
                             Authorization: rso ? `Bearer ${this.#token}` : null,
                             'X-Riot-Token': rso ? null : this.#key,
                         },

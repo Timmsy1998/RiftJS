@@ -15,6 +15,18 @@
         "default": "./dist/index.js"
       },
       "default": "./dist/index.js"
+    },
+    "./testing": {
+      "browser": null,
+      "import": {
+        "types": "./dist/testing.d.mts",
+        "default": "./dist/testing.mjs"
+      },
+      "require": {
+        "types": "./dist/testing.d.ts",
+        "default": "./dist/testing.js"
+      },
+      "default": "./dist/testing.js"
     }
   },
   "files": [
@@ -27,7 +39,7 @@
     "bin"
   ],
   "scripts": {
-    "build": "tsc -p tsconfig.json && node scripts/build-entrypoints.mjs && node scripts/build-docs.mjs",
+    "build": "node scripts/build-validation.mjs && tsc -p tsconfig.json && node scripts/build-entrypoints.mjs && node scripts/build-docs.mjs",
     "test": "npm run build && tsc -p tests/tsconfig.json && tsc -p tests/tsconfig.nodenext.json && tsc -p tests/tsconfig.bundler.json && node --test tests/*.test.cjs",
     "test:endpoints": "npm run build && node dist/test-endpoints.js",
     "prepack": "npm run build",

@@ -67,7 +67,7 @@ export function completeEndpoints(client: Pick<RiotTransport, 'request'>, defaul
             if (query?.start !== undefined) integer(query.start, 'start', 0);
         }
         if (endpoint.method !== 'GET') validateBody(operation, options.body, query);
-        const response = await client.request<T>({ method: endpoint.method, url: path, baseURL: `https://${host}`, params: query, data: options.body, signal: options.signal, cache: options.cache }, endpoint.rso, endpoint.id);
+        const response = await client.request<T>({ method: endpoint.method, url: path, baseURL: `https://${host}`, params: query, data: options.body, signal: options.signal, cache: options.cache, priority: options.priority }, endpoint.rso, endpoint.id);
         return response.data;
     };
     const methods: Record<string, unknown> = { callEndpoint };

@@ -23,7 +23,7 @@ export async function* matchHistory(api: Pick<CompleteEndpointMethods, 'getMatch
     while (yielded < maxMatches) {
         if (signal?.aborted) throw canceled();
         const count = Math.min(pageSize, maxMatches - yielded);
-        const ids = await api.getMatchIdsByPuuid(puuid, { region: options.region, signal, cache: options.cache, query: { ...query, start, count } });
+        const ids = await api.getMatchIdsByPuuid(puuid, { region: options.region, signal, cache: options.cache, priority: options.priority, query: { ...query, start, count } });
         let added = 0;
         for (const id of ids) {
             if (signal?.aborted) throw canceled();

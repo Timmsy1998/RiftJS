@@ -18,6 +18,7 @@ export interface MockRequest<K extends RiotEndpointId = RiotEndpointId> {
     body: unknown;
     host: string;
     signal?: AbortSignal;
+    priority?: number;
 }
 export type MockHandler<K extends RiotEndpointId> = RiotEndpointResponses[K] | ((request: MockRequest<K>) => RiotEndpointResponses[K] | Promise<RiotEndpointResponses[K]>);
 export type MockHandlers = { [K in RiotEndpointId]?: MockHandler<K> };
@@ -30,7 +31,7 @@ export class MockRiotAPI extends RiotAPI {
     constructor(handlers: MockHandlers = {}, options: MockRiotAPIOptions = {}) {
         super({ apiKey: 'offline-mock', accessToken: 'offline-mock', loadEnv: false, region: options.region ?? 'EUW1' });
         this.#handlers = { ...handlers };
-        const request = async <T>(config: AxiosRequestConfig, _rso = false, endpoint?: string): Promise<AxiosResponse<T>> => {
+        const request = async <T>(config: AxiosRequestConfig & { priority?: number }, _rso = false, endpoint?: string): Promise<AxiosResponse<T>> => {
             if (config.signal?.aborted) throw new RiotAPIError('Request canceled', { code: 'ERR_CANCELED' });
             const target = new URL(config.url!, config.baseURL);
             const descriptor = RIOT_ENDPOINTS.find(e => e.id === endpoint) ?? RIOT_ENDPOINTS.find(e => e.method === config.method?.toUpperCase() && new RegExp('^' + e.path.replace(/\{[^}]+\}/g, '[^/]+') + '$').test(target.pathname));
@@ -41,7 +42,7 @@ export class MockRiotAPI extends RiotAPI {
                 endpoint: descriptor.id as RiotEndpointId,
                 params: Object.fromEntries(keys.map((key, i) => [key, decodeURIComponent(values[i + 1])])),
                 query: structuredClone(config.params ?? {}), body: structuredClone(config.data), host: target.hostname,
-                signal: config.signal as AbortSignal | undefined,
+                signal: config.signal as AbortSignal | undefined, priority: config.priority,
             };
             this.#calls.push({ ...call, params: { ...call.params }, query: structuredClone(call.query), body: structuredClone(call.body) });
             const handler = Object.prototype.hasOwnProperty.call(this.#handlers, call.endpoint) ? this.#handlers[call.endpoint] : undefined;

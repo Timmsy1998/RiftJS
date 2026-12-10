@@ -7,10 +7,14 @@ import { RiotAPIError, RiotTransport } from './transport';
 import type { RiotAPIOptions, MatchHistoryOptions, DataDragonOptions, DataDragonRequestOptions } from './types';
 import type { MatchDTO } from './responses';
 import { matchHistory } from './match-history';
+import { resolveDataDragonVersion } from './patch';
+export { resolveDataDragonVersion } from './patch';
 export * from './types';
 export * from './responses';
 export * from './datadragon-types';
 export { MemoryCacheAdapter } from './cache';
+export { RedisCacheAdapter, RedisRateLimiter } from './redis';
+export type { RedisCommand, RedisAdapterOptions } from './redis';
 export { ResponseValidationError, validateResponse } from './validation';
 export type { ResponseValidationIssue } from './validation';
 export * from './match-import';
@@ -74,7 +78,7 @@ export class RiotAPI implements RiotEndpointMethods {
     /** Fetch each match only as the consumer advances. */
     async *iterateMatches(puuid: string, options: MatchHistoryOptions = {}): AsyncGenerator<MatchDTO> {
         for await (const matchId of this.iterateMatchIds(puuid, options)) {
-            yield await this.getMatch(matchId, { region: options.region, signal: options.signal, cache: options.cache });
+            yield await this.getMatch(matchId, { region: options.region, signal: options.signal, cache: options.cache, priority: options.priority });
         }
     }
 
@@ -101,6 +105,7 @@ export class DataDragon implements DataDragonEndpointMethods {
     public version: string | null;
     public locale: string;
     #client: RiotTransport;
+    #options: DataDragonOptions;
 
     public getChampions!: DataDragonEndpointMethods['getChampions'];
     public getItems!: DataDragonEndpointMethods['getItems'];
@@ -108,6 +113,7 @@ export class DataDragon implements DataDragonEndpointMethods {
     constructor(version: string | null = null, locale = 'en_US', options: DataDragonOptions = {}) {
         if (version !== null && !/^\d+\.\d+\.\d+$/.test(version)) throw new Error('Invalid Data Dragon version');
         if (!/^[a-z]{2}_[A-Z]{2}$/.test(locale)) throw new Error('Invalid Data Dragon locale');
+        this.#options = { ...options };
         this.version = version;
         this.locale = locale;
         this.#client = new RiotTransport('', { ...options, deduplicate: options.deduplicate ?? true, rateLimits: [] }, 'datadragon');
@@ -115,6 +121,16 @@ export class DataDragon implements DataDragonEndpointMethods {
     }
 
     clearCache(): void | Promise<void> { return this.#client.clearCache(); }
+
+    /** Resolve the newest published Data Dragon build for the game's major/minor patch. */
+    async getVersionForGame(gameVersion: string, options: DataDragonRequestOptions = {}): Promise<string> {
+        return resolveDataDragonVersion(gameVersion, await this.getVersions(options));
+    }
+
+    /** Create a pinned client with this locale and transport configuration, leaving this client unchanged. */
+    async forMatch(match: { info: { gameVersion: string } }, options: DataDragonRequestOptions = {}): Promise<DataDragon> {
+        return new DataDragon(await this.getVersionForGame(match.info.gameVersion, options), this.locale, this.#options);
+    }
 
     private async resolveBaseURL(options: DataDragonRequestOptions = {}): Promise<string> {
         if (this.version !== null && !/^\d+\.\d+\.\d+$/.test(this.version)) throw new Error('Invalid Data Dragon version');

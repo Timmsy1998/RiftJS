@@ -104,6 +104,18 @@ export interface DataDragonEndpointMethods {
 export type RegionalRoute = 'AMERICAS' | 'EUROPE' | 'ASIA' | 'SEA';
 export type RoutingRegion = RegionCode | RegionalRoute;
 export interface RateLimitWindow { limit: number; intervalMs: number }
+export interface SharedRateLimitWindow extends RateLimitWindow { scope: string; count?: number }
+export interface DistributedRateLimitRequest {
+    /** Opaque credential-and-host hash. Independent of cache namespaces. */
+    key: string;
+    method: string;
+    limits: SharedRateLimitWindow[];
+}
+/** acquire atomically reserves all windows or returns a delay without reserving any. Failures stop requests. */
+export interface DistributedRateLimiter {
+    acquire(request: DistributedRateLimitRequest): Promise<number>;
+    observe(request: DistributedRateLimitRequest & { cooldown?: { scope: string; delayMs: number } }): Promise<void>;
+}
 /** Adapter keys are opaque, credential-scoped and prefixed with the namespace passed to clear. */
 export interface CacheAdapter {
     get(key: string): unknown | Promise<unknown>;
@@ -174,9 +186,12 @@ export interface RiotAPIOptions {
     maxRateLimitWaitMs?: number;
     /** Local caps supplement limits learned from Riot response headers. */
     rateLimits?: RateLimitWindow[];
+    distributedRateLimiter?: DistributedRateLimiter;
+    /** Waiting requests per host, excluding the active request. Defaults to unlimited. */
+    maxQueueSize?: number;
 }
-export type DataDragonOptions = Pick<RiotAPIOptions, 'cache' | 'deduplicate' | 'timeoutMs' | 'maxRetries' | 'maxRateLimitWaitMs' | 'onEvent' | 'validateResponses'>;
-export interface DataDragonRequestOptions { signal?: AbortSignal; cache?: boolean }
+export type DataDragonOptions = Pick<RiotAPIOptions, 'cache' | 'deduplicate' | 'timeoutMs' | 'maxRetries' | 'maxRateLimitWaitMs' | 'onEvent' | 'validateResponses' | 'maxQueueSize'>;
+export interface DataDragonRequestOptions { signal?: AbortSignal; cache?: boolean; priority?: number }
 
 export interface EndpointOptions<Query = Record<string, string | number | boolean | undefined>> {
     region?: RoutingRegion;
@@ -184,6 +199,8 @@ export interface EndpointOptions<Query = Record<string, string | number | boolea
     /** Skip both cache reads and writes for this request. */
     cache?: boolean;
     signal?: AbortSignal;
+    /** Higher integers run first among waiting requests. Equal priorities preserve arrival order. Defaults to 0. */
+    priority?: number;
 }
 export type TournamentRegion = 'BR' | 'EUNE' | 'EUW' | 'JP' | 'LAN' | 'LAS' | 'NA' | 'OCE' | 'PBE' | 'RU' | 'TR' | 'KR' | 'PH' | 'SG' | 'TH' | 'TW' | 'VN';
 export interface TournamentProvider { region: TournamentRegion; url: string }

@@ -110,3 +110,18 @@ void [checkpoint, validatedMatch, issue];
 createMockRiotAPI({ 'match-v5.getMatch': ['wrong'] });
 // @ts-expect-error Mock queries retain endpoint-specific types.
 createMockRiotAPI({ 'match-v5.getMatchIdsByPUUID': request => { const wrong: string = request.query.count; return [wrong]; } });
+
+import { RedisCacheAdapter, RedisRateLimiter, resolveDataDragonVersion } from '../dist';
+import type { RedisCommand, DistributedRateLimiter, MatchImportProgress } from '../dist';
+const redisCommand: RedisCommand = async args => { const command: string = args[0]; void command; return null; };
+const distributed: DistributedRateLimiter = new RedisRateLimiter(redisCommand);
+new RiotAPI({ apiKey: 'key', distributedRateLimiter: distributed, maxQueueSize: 20, cache: { adapter: new RedisCacheAdapter(redisCommand) } }).getMatch('id', { priority: 5 });
+const pinnedDragon: Promise<DataDragon> = new DataDragon().forMatch(createMatchFixture(), { priority: 2 });
+const patchVersion: string = resolveDataDragonVersion('16.24.123.456', ['16.24.1']);
+mock.importMatches('player', { priority: -1, onMatch() {}, onProgress: event => {
+    const progress: Readonly<MatchImportProgress> = event;
+    const total: number = progress.totalSaved;
+    // @ts-expect-error Progress snapshots are read-only.
+    progress.saved = total;
+} });
+void [pinnedDragon, patchVersion];

@@ -17,8 +17,20 @@ export interface MatchImportCheckpoint {
     exhausted: boolean;
     done: boolean;
 }
+/** Counters are per invocation except totalSaved, which includes resumed acknowledgements. */
+export interface MatchImportProgress {
+    phase: 'started' | 'page' | 'fetched' | 'saved' | 'completed' | 'error';
+    fetched: number;
+    saved: number;
+    totalSaved: number;
+    pending: number;
+    elapsedMs: number;
+    done: boolean;
+}
 export interface MatchImportOptions extends MatchHistoryOptions {
     checkpoint?: MatchImportCheckpoint;
+    /** Observational callback: errors are ignored and promises are not awaited. */
+    onProgress?(progress: Readonly<MatchImportProgress>): void | Promise<void>;
     /** Parallel detail fetches, 1–20. Persistence callbacks serialize in fetch-completion order. Defaults to 1. */
     concurrency?: number;
     /** Resolve only after the match is durably stored. Must tolerate replay after a crash. */
@@ -68,55 +80,69 @@ export async function importMatches(api: ImportAPI, puuid: string, options: Matc
         await options.onCheckpoint?.(structuredClone(next));
         state = next;
     };
-    abort(options.signal);
-    // Save the pinned time window even before the first page, including empty imports.
-    await save(state);
     let imported = 0;
-    const seen = new Set(state.lastPageIds.filter(id => !state.pendingIds.includes(id)));
-    while (!state.done && imported < maxMatches) {
+    let fetched = 0;
+    const started = Date.now();
+    const progress = (phase: MatchImportProgress['phase']) => {
+        const event = Object.freeze({ phase, fetched, saved: imported, totalSaved: state.imported, pending: state.pendingIds.length, elapsedMs: Date.now() - started, done: state.done });
+        try { Promise.resolve(options.onProgress?.(event)).catch(() => {}); } catch { /* Observers cannot interrupt persistence. */ }
+    };
+    progress('started');
+    try {
         abort(options.signal);
-        if (!state.pendingIds.length) {
-            const ids = await api.getMatchIdsByPuuid(puuid, { region: state.region, signal: options.signal, cache: options.cache, query: { ...state.query, start: state.nextStart, count: pageSize } });
-            const unique = [...new Set(ids)].filter(id => !seen.has(id));
-            const exhausted = ids.length < pageSize || !unique.length;
-            await save({ ...state, nextStart: state.nextStart + ids.length, pendingIds: unique, lastPageIds: [...new Set(ids)], exhausted, done: exhausted && !unique.length });
-        }
-        const batch = state.pendingIds.slice(0, maxMatches - imported);
-        let cursor = 0;
-        let failed = false;
-        let failure: unknown;
-        let commits = Promise.resolve();
-        await Promise.all(Array.from({ length: Math.min(concurrency, batch.length) }, async () => {
-            while (!failed && cursor < batch.length) {
-                const id = batch[cursor++];
-                try {
-                    abort(options.signal);
-                    const match = await api.getMatch(id, { region: state.region, signal: options.signal, cache: options.cache });
-                    const commit = commits.then(async () => {
-                        if (failed) return;
-                        abort(options.signal);
-                        await options.onMatch(match, id);
-                        const pendingIds = state.pendingIds.filter(pending => pending !== id);
-                        await save({ ...state, pendingIds, imported: state.imported + 1, done: state.exhausted && !pendingIds.length });
-                        seen.add(id);
-                        imported++;
-                    });
-                    commits = commit.catch(error => { if (!failed) { failed = true; failure = error; } });
-                    await commits;
-                } catch (error) { if (!failed) { failed = true; failure = error; } }
+        // Save the pinned time window even before the first page, including empty imports.
+        await save(state);
+        const seen = new Set(state.lastPageIds.filter(id => !state.pendingIds.includes(id)));
+        while (!state.done && imported < maxMatches) {
+            abort(options.signal);
+            if (!state.pendingIds.length) {
+                const ids = await api.getMatchIdsByPuuid(puuid, { region: state.region, signal: options.signal, cache: options.cache, priority: options.priority, query: { ...state.query, start: state.nextStart, count: pageSize } });
+                const unique = [...new Set(ids)].filter(id => !seen.has(id));
+                const exhausted = ids.length < pageSize || !unique.length;
+                await save({ ...state, nextStart: state.nextStart + ids.length, pendingIds: unique, lastPageIds: [...new Set(ids)], exhausted, done: exhausted && !unique.length });
+                progress('page');
             }
-        }));
-        await commits;
-        if (failed) throw failure;
-        if (!state.done && imported < maxMatches && delayMs) {
-            await new Promise<void>((resolve, reject) => {
-                const signal = options.signal;
-                const cancel = () => { clearTimeout(timer); signal?.removeEventListener('abort', cancel); reject(new RiotAPIError('Request canceled', { code: 'ERR_CANCELED' })); };
-                const timer = setTimeout(() => { signal?.removeEventListener('abort', cancel); resolve(); }, delayMs);
-                signal?.addEventListener('abort', cancel, { once: true });
-                if (signal?.aborted) cancel();
-            });
+            const batch = state.pendingIds.slice(0, maxMatches - imported);
+            let cursor = 0;
+            let failed = false;
+            let failure: unknown;
+            let commits = Promise.resolve();
+            await Promise.all(Array.from({ length: Math.min(concurrency, batch.length) }, async () => {
+                while (!failed && cursor < batch.length) {
+                    const id = batch[cursor++];
+                    try {
+                        abort(options.signal);
+                        const match = await api.getMatch(id, { region: state.region, signal: options.signal, cache: options.cache, priority: options.priority });
+                        fetched++;
+                        progress('fetched');
+                        const commit = commits.then(async () => {
+                            if (failed) return;
+                            abort(options.signal);
+                            await options.onMatch(match, id);
+                            const pendingIds = state.pendingIds.filter(pending => pending !== id);
+                            await save({ ...state, pendingIds, imported: state.imported + 1, done: state.exhausted && !pendingIds.length });
+                            seen.add(id);
+                            imported++;
+                            progress('saved');
+                        });
+                        commits = commit.catch(error => { if (!failed) { failed = true; failure = error; } });
+                        await commits;
+                    } catch (error) { if (!failed) { failed = true; failure = error; } }
+                }
+            }));
+            await commits;
+            if (failed) throw failure;
+            if (!state.done && imported < maxMatches && delayMs) {
+                await new Promise<void>((resolve, reject) => {
+                    const signal = options.signal;
+                    const cancel = () => { clearTimeout(timer); signal?.removeEventListener('abort', cancel); reject(new RiotAPIError('Request canceled', { code: 'ERR_CANCELED' })); };
+                    const timer = setTimeout(() => { signal?.removeEventListener('abort', cancel); resolve(); }, delayMs);
+                    signal?.addEventListener('abort', cancel, { once: true });
+                    if (signal?.aborted) cancel();
+                });
+            }
         }
-    }
-    return structuredClone(state);
+        progress('completed');
+        return structuredClone(state);
+    } catch (error) { progress('error'); throw error; }
 }

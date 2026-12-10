@@ -8,13 +8,14 @@ export { RiotAPIError } from './errors';
 import { validateResponse } from './validation';
 import { createHash } from 'node:crypto';
 import { MemoryCacheAdapter } from './cache';
-import type { CacheAdapter } from './types';
+import type { CacheAdapter, DistributedRateLimiter, DistributedRateLimitRequest } from './types';
+import { RequestScheduler } from './scheduler';
 
 type EventDetails<E = RiotRequestEvent> = E extends RiotRequestContext ? Omit<E, keyof RiotRequestContext> : never;
-type RequestConfig = AxiosRequestConfig & { cache?: boolean };
+type RequestConfig = AxiosRequestConfig & { cache?: boolean; priority?: number };
 interface Flight { promise: Promise<AxiosResponse>; controller: AbortController; subscribers: number }
 interface Bucket { limit: number; durationMs: number; count: number; reset: number }
-interface HostState { tail: Promise<void>; buckets: Map<string, Bucket[]>; blocked: Map<string, number> }
+interface HostState { scheduler: RequestScheduler; buckets: Map<string, Bucket[]>; blocked: Map<string, number> }
 const positive = (value: number, name: string): number => {
     if (!Number.isFinite(value) || value <= 0) throw new Error(`${name} must be positive and finite`);
     return value;
@@ -44,6 +45,9 @@ export class RiotTransport {
     #deduplicate = false;
     #onEvent?: RiotAPIOptions['onEvent'];
     #sequence = 0;
+    #maxQueue: number;
+    #distributed?: DistributedRateLimiter;
+    #rateNamespace: string;
     #key: string;
     #token?: string;
     #timeout: number;
@@ -51,6 +55,10 @@ export class RiotTransport {
     #maxWait: number;
     #limits: RateLimitWindow[];
     constructor(key: string, options: RiotAPIOptions, service: 'riot' | 'datadragon' = 'riot') {
+        this.#maxQueue = options.maxQueueSize ?? Infinity;
+        if (this.#maxQueue !== Infinity && (!Number.isSafeInteger(this.#maxQueue) || this.#maxQueue < 0)) throw new Error('maxQueueSize must be a nonnegative integer');
+        this.#distributed = service === 'riot' ? options.distributedRateLimiter : undefined;
+        this.#rateNamespace = createHash('sha256').update(JSON.stringify([service, key.trim()])).digest('hex');
         this.#dataDragon = service === 'datadragon';
         this.#validate = options.validateResponses ?? false;
         this.#onEvent = options.onEvent;
@@ -138,6 +146,7 @@ export class RiotTransport {
         }
     }
     private async dispatch<T>(config: RequestConfig, rso: boolean, endpoint: string | undefined, context: RiotRequestContext): Promise<AxiosResponse<T>> {
+        if (config.priority !== undefined && !Number.isSafeInteger(config.priority)) throw new Error('priority must be a safe integer');
         const target = new URL(config.url!, config.baseURL);
         if (target.protocol !== 'https:' || !this.allowedHost(target.hostname) || target.port || target.username || target.password) {
             throw new RiotAPIError('Invalid Riot API host');
@@ -203,30 +212,24 @@ export class RiotTransport {
         return response;
     }
 
-    private async execute<T>(config: AxiosRequestConfig, rso: boolean, endpoint: string | undefined, context: RiotRequestContext): Promise<AxiosResponse<T>> {
+    private async execute<T>(config: RequestConfig, rso: boolean, endpoint: string | undefined, context: RiotRequestContext): Promise<AxiosResponse<T>> {
         const target = new URL(config.url!, config.baseURL);
         const host = target.host;
         const descriptor = catalog.find(e => e.id === endpoint) ?? catalog.find(e => e.method === config.method?.toUpperCase() && new RegExp('^' + e.path.replace(/\{[^}]+\}/g, '[^/]+') + '$').test(target.pathname));
         const method = `${config.method?.toUpperCase()}:${descriptor?.path ?? 'unknown'}`;
         let state = this.#hosts.get(host);
         if (!state) {
-            state = { tail: Promise.resolve(), blocked: new Map(), buckets: new Map([['local', this.#limits.map(l => ({ limit: l.limit, durationMs: l.intervalMs, count: 0, reset: 0 }))]]) };
+            state = { scheduler: new RequestScheduler(this.#maxQueue), blocked: new Map(), buckets: new Map([['local', this.#limits.map(l => ({ limit: l.limit, durationMs: l.intervalMs, count: 0, reset: 0 }))]]) };
             this.#hosts.set(host, state);
         }
         const queuedAt = Date.now();
-        const previous = state.tail;
-        let release!: () => void;
-        const gate = new Promise<void>(resolve => { release = resolve; });
-        state.tail = previous.then(() => gate);
         const signal = config.signal as AbortSignal | undefined;
+        const release = await state.scheduler.acquire(config.priority ?? 0, signal);
+        const sharedRequest = (): DistributedRateLimitRequest => ({
+            key: createHash('sha256').update(`${rso ? createHash('sha256').update(JSON.stringify(['rso', this.#token])).digest('hex') : this.#rateNamespace}:${host}`).digest('hex'), method,
+            limits: [...state!.buckets].filter(([scope]) => ['local', 'app', method].includes(scope)).flatMap(([scope, buckets]) => buckets.map(bucket => ({ scope, limit: bucket.limit, intervalMs: Math.ceil(bucket.durationMs), count: bucket.count }))),
+        });
         try {
-            // A canceled queued call leaves its place in the queue without blocking callers behind it.
-            await new Promise<void>((resolve, reject) => {
-                const abort = () => { signal?.removeEventListener('abort', abort); reject(new RiotAPIError('Request canceled', { code: 'ERR_CANCELED' })); };
-                if (signal?.aborted) { abort(); return; }
-                signal?.addEventListener('abort', abort, { once: true });
-                previous.then(() => { signal?.removeEventListener('abort', abort); resolve(); });
-            });
             this.emit(context, { type: 'request:queued', durationMs: Date.now() - queuedAt });
             const deadline = Date.now() + this.#maxWait;
             for (let attempt = 0; ; attempt++) {
@@ -239,6 +242,10 @@ export class RiotTransport {
                             if (now >= bucket.reset) { bucket.count = 0; bucket.reset = now + bucket.durationMs; }
                             if (bucket.count >= bucket.limit) delay = Math.max(delay, bucket.reset - now);
                         }
+                    }
+                    if (!delay && this.#distributed) {
+                        delay = await this.distributedAction(() => this.#distributed!.acquire(sharedRequest()), signal);
+                        if (!Number.isFinite(delay) || delay < 0) throw new RiotAPIError('Distributed rate limiter failed', { code: 'RATE_LIMIT_ADAPTER_ERROR' });
                     }
                     if (!delay) break;
                     if (now + delay > deadline) throw new RiotAPIError('Rate limit wait exceeds maxRateLimitWaitMs', { code: 'RATE_LIMIT_WAIT', retryAfterMs: delay });
@@ -256,8 +263,10 @@ export class RiotTransport {
                         },
                     });
                     this.observe(state, method, response, context);
+                    if (this.#distributed) await this.distributedAction(() => this.#distributed!.observe(sharedRequest()), signal);
                     return response;
                 } catch (error) {
+                    if (error instanceof RiotAPIError) throw error;
                     if (!axios.isAxiosError(error)) throw new RiotAPIError('Request failed');
                     const response = error.response;
                     if (response) this.observe(state, method, response, context);
@@ -273,6 +282,7 @@ export class RiotTransport {
                         const scope = rateLimitType === 'method' ? method : 'app';
                         state.blocked.set(scope, Date.now() + retryAfterMs);
                     }
+                    if (this.#distributed && response) await this.distributedAction(() => this.#distributed!.observe({ ...sharedRequest(), ...(status === 429 ? { cooldown: { scope: rateLimitType === 'method' ? method : 'app', delayMs: Math.ceil(retryAfterMs) } } : {}) }), signal);
                     const retryable = config.method?.toUpperCase() === 'GET' && (status === 429 || (status !== undefined && [500, 502, 503, 504].includes(status)));
                     if (retryable && attempt < this.#retries) {
                         this.emit(context, { type: 'request:retry', attempt: attempt + 2, status: status!, delayMs: status === 429 ? retryAfterMs : 250 * 2 ** attempt });
@@ -289,6 +299,16 @@ export class RiotTransport {
                 }
             }
         } finally { release(); }
+    }
+    private async distributedAction<T>(action: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+        return new Promise<T>((resolve, reject) => {
+            const cancel = () => { signal?.removeEventListener('abort', cancel); reject(new RiotAPIError('Request canceled', { code: 'ERR_CANCELED' })); };
+            signal?.addEventListener('abort', cancel, { once: true });
+            if (signal?.aborted) { cancel(); return; }
+            Promise.resolve().then(action).then(value => { signal?.removeEventListener('abort', cancel); resolve(value); }, () => {
+                signal?.removeEventListener('abort', cancel); reject(new RiotAPIError('Distributed rate limiter failed', { code: 'RATE_LIMIT_ADAPTER_ERROR' }));
+            });
+        });
     }
     private observe(state: HostState, method: string, response: AxiosResponse, context: RiotRequestContext): void {
         const headers = AxiosHeaders.from(response.headers as RawAxiosHeaders);

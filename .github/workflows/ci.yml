@@ -20,7 +20,14 @@ jobs:
           node-version: ${{ matrix.node }}
           cache: npm
       - run: npm ci
+      - name: Install Redis for integration checks
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y redis-server redis-tools
       - run: npm test
+        env:
+          RIFTJS_REDIS_SERVER: /usr/bin/redis-server
+          RIFTJS_REDIS_CLI: /usr/bin/redis-cli
       - run: npm audit --audit-level=high
       - run: npm pack --dry-run
   integrations:

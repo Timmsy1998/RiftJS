@@ -2,6 +2,12 @@
 
 ## 4.0.0 — unreleased
 
+- Add distributed rate-limit adapters and atomic Redis reservations, shared learned windows, and 429 cooldowns with credential/host isolation.
+- Add per-host queue bounds and integer request priorities with stable FIFO ties and cancellation cleanup.
+- Add immutable match-import progress events with fetched, acknowledged, resumed-total, pending, elapsed, and completion state.
+- Add patch-aware Data Dragon version resolution and match-pinned clients that preserve locale and constructor controls.
+- Include optional Redis cache/rate adapters without a Redis client dependency, plus real Redis integration checks in CI.
+
 - Add resumable match imports with JSON checkpoints, pinned history windows, bounded detail workers, serialized persistence callbacks, and at-least-once recovery.
 - Add opt-in runtime response validation generated from SDK types, typed standalone assertions, and sanitized validation issues.
 - Add offline endpoint mocks, request recording, and account/summoner/match fixtures through the ESM/CommonJS `@timmsy/riftjs/testing` entrypoint.

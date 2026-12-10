@@ -236,7 +236,9 @@ The checkpoint is JSON-serializable and records the player, region, filters, pen
 
 The importer saves page IDs before fetching details, waits for `onMatch` to persist each match, then saves its acknowledgement. Callbacks serialize in fetch-completion order. Fetch concurrency is bounded from 1 to 20 and still respects the transport's per-host queue. Failed fetches or callbacks stop new work, wait for active workers, and reject. Resume with the last successfully saved checkpoint. A crash or checkpoint failure after storing a match can replay that match: `onMatch` must be idempotent by match ID. This is at-least-once delivery, with no transaction spanning your database and checkpoint storage. Pagination assumes the pinned history remains stable; source deletions or reordering can still shift offsets.
 
-`query`, `region`, `signal`, `cache`, and `delayMs` are supported. Resumed filters, region, and page size must match the checkpoint; omit them to reuse the saved settings. `maxMatches` limits this invocation. The returned checkpoint has `done: true` only after the source is exhausted and all pending IDs are acknowledged.
+`query`, `region`, `signal`, `cache`, `priority`, and `delayMs` are supported. Resumed filters, region, and page size must match the checkpoint; omit them to reuse the saved settings. `maxMatches` limits this invocation. The returned checkpoint has `done: true` only after the source is exhausted and all pending IDs are acknowledged.
+
+Add `onProgress(event)` to observe `started`, `page`, `fetched`, `saved`, `completed`, and `error` phases. `fetched` counts successful detail fetches in this invocation; `saved` counts matches whose persistence and checkpoint callbacks both succeeded. `totalSaved` includes resumed acknowledgements. Each immutable event also includes `pending`, `elapsedMs`, and `done`. `completed` means this invocation finished, including a `maxMatches` stop; check `done` for exhausted history. Progress callbacks run synchronously but returned promises are not awaited, and callback failures are ignored. Keep them fast; use `onMatch` and `onCheckpoint` for durable work.
 
 ## Optional response validation
 
@@ -274,6 +276,38 @@ Implement `CacheAdapter` to connect Redis or another store. `get(key)` returns t
 
 Keys use SHA-256 hashes scoped by service, API key, access token, and optional namespace, followed by a hash of authentication mode and canonical URL/query. They contain no raw credentials or identifiers. Clients must use the same credentials and namespace to share entries. Payloads still contain private data: secure the backing store and implement scoped clearing without a global flush. The default `MemoryCacheAdapter` clones values and manages its own capacity; custom adapters manage serialization, expiry, and capacity themselves. `maxEntries` configures only the default memory adapter. Shared storage does not coordinate request deduplication or rate limits between clients, and an entry uses the expiry chosen by its writer.
 
+## Distributed rate limiting and Redis
+
+```ts
+import { RiotAPI, RedisCacheAdapter, RedisRateLimiter } from '@timmsy/riftjs';
+
+// Connect your node-redis client first. RiftJS does not open or close the connection.
+const command = (args: string[]) => redis.sendCommand(args);
+const riot = new RiotAPI({
+  apiKey,
+  distributedRateLimiter: new RedisRateLimiter(command),
+  cache: { adapter: new RedisCacheAdapter(command), ttlMs: 60_000 },
+  maxQueueSize: 100,
+});
+await riot.getMatch('EUW1_123', { priority: 10 });
+```
+
+Both adapters accept a command function, so no Redis library is bundled. For ioredis use `([name, ...args]: string[]) => redis.call(name, ...args)`. The optional second argument `{ prefix: 'myapp:rate:' }` or `{ prefix: 'myapp:cache:' }` partitions storage; prefixes permit letters, digits, colons, underscores, and hyphens. All participating workers must share the limiter prefix, Redis database, credentials, and configured rate windows. Keep cache and rate prefixes distinct. Cache namespaces do not split rate budgets. API-key requests share a credential/host budget regardless of unused RSO tokens; RSO requests use a separate token/host budget.
+
+`RedisRateLimiter` atomically reserves configured and learned application/method windows with a single-key Lua script and Redis's clock. It also shares 429 method/application cooldowns, including when retries are exhausted. Other methods remain eligible during a method cooldown. The existing local limiter still applies; the shared limiter adds coordination between clients and processes. Every network attempt, including retries and mutations, needs a reservation. Cache hits and deduplicated subscribers consume none. Cancellation cannot undo a reservation already made.
+
+Limits learned from Riot headers are shared with workers that have not seen those headers. Idle state expires, so header-derived limits must be learned again after idle expiry. Configure your actual application limits on every worker; the default is 20 requests/second and 100/120 seconds. Fixed windows and conservative header counts can wait longer than necessary. Coordination covers participating clients only: outside traffic, missing state after eviction/failover, and changing Riot limits can still cause 429s. Use a non-evicting store for limiter state and configure Redis connection timeouts. Redis failures stop requests with sanitized `RATE_LIMIT_ADAPTER_ERROR` errors. `getRateLimitState()` remains a local snapshot.
+
+The Redis cache stores JSON responses with millisecond expiry. `clearCache()` uses incremental `SCAN` and scoped `DEL`, and supports a standalone Redis database; clearing Redis Cluster requires a custom cache adapter. Clearing is not an atomic snapshot, and active writers may repopulate entries. Cache failures use `CACHE_ADAPTER_ERROR`. Rate limiting uses one key per credential/host and supports cluster routing through your command function. The connection and Redis ACLs must permit the commands used by each adapter.
+
+Implement `DistributedRateLimiter` for other stores: `acquire(request)` must atomically reserve all applicable windows and return `0`, or reserve nothing and return a positive delay in milliseconds. `observe(request)` merges conservative counts and optional cooldowns. Request keys are opaque credential/host hashes; method scopes contain path templates, with no player identifiers. Shared counts must never be overwritten by a lower per-process count.
+
+## Request priorities and queue bounds
+
+`maxQueueSize` limits waiting requests per host, excluding the active request; the default is unlimited. Set it to `0` to reject whenever that host is busy. A full queue rejects immediately with `QUEUE_FULL`. Queued cancellation releases its slot immediately. Cache hits bypass the queue, and deduplicated GET subscribers share their original request's slot and priority.
+
+New endpoint methods, iterators, imports, and Data Dragon request options accept an integer `priority`, default `0`. Higher values run first, with FIFO order for equal values. Priority affects waiting work; it does not interrupt an active request, retry, or rate-limit wait. Sustained high-priority traffic can delay low-priority work. Data Dragon also accepts `maxQueueSize` in its constructor options.
+
 ## Offline testing utilities
 
 ```ts
@@ -295,9 +329,24 @@ mock.resetCalls();
 
 Mocks use the real endpoint routing and argument validation, iterators, and import helpers. Handlers are typed per endpoint, accept static responses or synchronous/asynchronous functions, and support abort signals. Missing handlers throw; there is no network fallback or API key requirement. `setHandler(endpoint, handler)` changes a response between calls. Call records and returned fixtures are detached copies. `createAccountFixture`, `createSummonerFixture`, and `createMatchFixture` provide minimal typed structural fixtures; match participant/team arrays start empty. Mocks do not simulate caching, deduplication, retries, or rate-limit scheduling. Use an HTTP test adapter when testing those transport behaviors. Both ESM and CommonJS support the testing subpath.
 
+## Patch-aware Data Dragon
+
+```ts
+import { DataDragon, resolveDataDragonVersion } from '@timmsy/riftjs';
+
+const dragon = new DataDragon(null, 'en_US', { cache: true });
+const version = await dragon.getVersionForGame(match.info.gameVersion);
+const historical = await dragon.forMatch(match);
+const items = await historical.getItems();
+// Pure resolution when you already have the published versions:
+resolveDataDragonVersion('16.24.123.456', ['16.24.2', '16.24.10']); // '16.24.10'
+```
+
+These helpers match the game's numeric major/minor patch and select its highest published Data Dragon build. They reject unavailable patches instead of silently choosing a different patch. Data Dragon builds can differ from client builds or arrive later; use `match.info.gameVersion`, rather than a marketing patch label. See [Riot's Data Dragon guidance](https://developer.riotgames.com/docs/lol#data-dragon). `getVersionForGame` and `forMatch` accept discovery request options, including cancellation, cache bypass, and priority. `forMatch` returns a new pinned client with the current locale and constructor transport options; the original client's version stays unchanged. The child has its own queue, in-flight deduplication, and default memory cache; an explicitly supplied cache adapter remains shared. Discovery options apply only to discovery; pass request options separately for later content calls.
+
 ## Data Dragon and errors
 
-`new DataDragon(version?, locale?, options?)` defaults to the latest version and `en_US`. Pin a version such as `16.1.1` when reproducibility matters. Concurrent initial calls share version discovery. Changing the public `version` or `locale` affects subsequent requests. Inputs are validated; redirects are disabled. The third argument accepts `timeoutMs` (default 10 seconds), `maxRetries` (default 2, for 429 and retryable 5xx GETs), `maxRateLimitWaitMs`, `cache`, `deduplicate`, `validateResponses`, and `onEvent`. Caching defaults off; deduplication defaults on. Methods that make requests accept `{ signal, cache: false }`; champion and asset methods also accept `mode`. Cancelling one subscriber leaves other subscribers running. Asset URL helpers use request options only when discovering the latest version; they do not download assets.
+`new DataDragon(version?, locale?, options?)` defaults to the latest version and `en_US`. Pin a version such as `16.1.1` when reproducibility matters. Concurrent initial calls share version discovery. Changing the public `version` or `locale` affects subsequent requests. Inputs are validated; redirects are disabled. The third argument accepts `timeoutMs` (default 10 seconds), `maxRetries` (default 2, for 429 and retryable 5xx GETs), `maxRateLimitWaitMs`, `cache`, `deduplicate`, `validateResponses`, and `onEvent`. Caching defaults off; deduplication defaults on. Methods that make requests accept `{ signal, cache: false, priority }`; champion and asset methods also accept `mode`. Cancelling one subscriber leaves other subscribers running. Asset URL helpers use request options only when discovering the latest version; they do not download assets.
 
 ```ts
 const dragon = new DataDragon();
@@ -350,3 +399,11 @@ Live Riot smoke checks require `RIOT_API_KEY` and `TEST_RIOT_ID`; `TEST_TAG_LINE
 v4 removes the public `apiKey` and raw client properties, uses sanitized `RiotAPIError`, adds default pacing and bounded retries to all Riot requests, requires Node.js 22+, and makes `npm test` offline. Existing convenience method signatures remain unchanged. Build output is generated for npm, not tracked in Git. See [CHANGELOG](CHANGELOG.md).
 
 MIT License. See [LICENSE](LICENSE). RiftJS is an independent wrapper, not an official Riot Games SDK.
+
+Real Redis integration checks run when both executable paths are provided:
+
+```sh
+RIFTJS_REDIS_SERVER=/usr/bin/redis-server RIFTJS_REDIS_CLI=/usr/bin/redis-cli npm test
+```
+
+The checks launch an isolated temporary Redis instance with persistence disabled and remove its files afterward. Without these variables, Redis integration tests are skipped; adapter failure checks and the rest of the offline suite still run. CI enables the Redis checks on Node.js 22 and 24.

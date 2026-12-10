@@ -2,6 +2,8 @@
 
 ## 4.0.0 — unreleased
 
+- Patch Next.js/React example dependencies and the locked follow-redirects dependency to address published advisories.
+
 - Add nested response DTOs and endpoint-specific query options for all 53 Riot operations, convenience methods, and Data Dragon champion/item data. Infer dispatcher responses from catalog IDs.
 - Add lazy `iterateMatchIds` and `iterateMatches` async iterators with filters, bounded paging, duplicate suppression, early exit, and cancellation.
 - Add opt-in bounded TTL/LRU response caching, `clearCache()`, per-request cache bypass, and independent request deduplication with subscriber-aware cancellation.

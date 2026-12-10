@@ -48,6 +48,12 @@ test('packed docs command runs without SDK dependencies and serves only the offl
         const packageRoot = join(directory, 'package');
         const manifest = JSON.parse(readFileSync(join(packageRoot, 'package.json'), 'utf8'));
         assert.equal(manifest.bin['riftjs-docs'], 'bin/docs.mjs');
+        assert.equal(manifest.bin['riftjs-agent-init'], 'bin/agent-init.mjs');
+        const agentGuide = readFileSync(join(packageRoot, 'docs/AI_AGENTS.md'), 'utf8');
+        assert.match(agentGuide, /syncMatches/);
+        const agentCommand = join(packageRoot, manifest.bin['riftjs-agent-init']);
+        execFileSync(process.execPath, [agentCommand], { cwd: directory, encoding: 'utf8' });
+        assert.match(readFileSync(join(directory, 'AGENTS.md'), 'utf8'), /docs\/AI_AGENTS.md/);
         const command = join(packageRoot, 'bin/docs.mjs');
         assert.match(execFileSync(process.execPath, [command, '--help'], { cwd: directory, encoding: 'utf8' }), /--no-open/);
         assert.throws(() => execFileSync(process.execPath, [command, '--port', '65536'], { stdio: 'pipe' }), error => /Port must/.test(error.stderr));

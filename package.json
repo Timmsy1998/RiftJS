@@ -81,6 +81,7 @@
     "node": ">=22"
   },
   "bin": {
-    "riftjs-docs": "bin/docs.mjs"
+    "riftjs-docs": "bin/docs.mjs",
+    "riftjs-agent-init": "bin/agent-init.mjs"
   }
 }

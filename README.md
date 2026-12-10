@@ -34,6 +34,18 @@ main().catch(error => { console.error(error.message); process.exitCode = 1; });
 
 ES module JavaScript and TypeScript use the same API: `import { RiotAPI, DataDragon, RiotAPIError } from '@timmsy/riftjs'`.
 
+## Help coding agents use RiftJS
+
+After installing RiftJS, run this from your application's root:
+
+```bash
+npx --no-install riftjs-agent-init
+```
+
+This appends RiftJS guidance to your project's `AGENTS.md`, encouraging coding agents to use the SDK's existing features when they fit the task. It preserves existing instructions and skips a section already added. Review and commit the file, then start a new agent session.
+
+Use `--print` to preview without writing, or `--file CLAUDE.md` to target another agent's instruction file. Agents must support and read the chosen file; installation alone does not enable discovery. The bundled [agent guide](docs/AI_AGENTS.md) maps use cases to APIs, including match imports and sync, Data Dragon, caching, distributed rate limiting, and offline testing.
+
 ## Browse the built-in API docs
 
 After installing the package, open its bundled documentation:
